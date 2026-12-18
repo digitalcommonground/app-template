@@ -1,0 +1,67 @@
+{
+  "limits": {
+    "maxInputChars": 8000,
+    "maxOutputTokens": 2000,
+    "maxSteps": 8
+  },
+  "refusals": [
+    {
+      "match": "medical-diagnosis",
+      "response": "I can't diagnose or treat medical conditions. Please talk to a qualified medical professional; in an emergency call your local emergency number."
+    }
+  ],
+  "retrieval": {
+    "minScore": 0.5,
+    "strategy": "bm25",
+    "topK": 5
+  },
+  "scope": {
+    "allowedKeywords": [
+      "knowledge",
+      "document",
+      "prompt",
+      "skill",
+      "model",
+      "tool",
+      "app",
+      "template",
+      "governance",
+      "passkey",
+      "admin",
+      "mcp",
+      "agent",
+      "search",
+      "cite",
+      "citation",
+      "upload",
+      "chat",
+      "explain",
+      "summarize",
+      "summary",
+      "help",
+      "hello"
+    ],
+    "allowedTopics": [
+      "the knowledge base",
+      "system prompts",
+      "skills",
+      "models",
+      "tools",
+      "this app"
+    ],
+    "cannedRefusal": "I can only help with topics covered by this app and its knowledge base. Try asking about an uploaded document, or rephrase within that scope.",
+    "description": "Allowlist of in-scope topics. Anything outside gets the canned refusal before any model spend. Edit per app; keep it an allowlist, not a denylist.",
+    "thresholdRefusal": "I don't have a source in the knowledge base that covers that well enough to answer reliably, so I won't improvise. Try different words, or add a document on the topic."
+  },
+  "tiers": {
+    "router": {
+      "modelHint": "small/free/local",
+      "purpose": "lean coordinating/routing: scope, retrieval, tool choice"
+    },
+    "specialist": {
+      "modelHint": "stronger model, only when the task needs it",
+      "purpose": "hard reasoning/generation"
+    }
+  },
+  "version": 1
+}

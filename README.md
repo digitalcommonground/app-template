@@ -63,6 +63,38 @@ OpenAI-compatible local server such as Ollama
 is set; with no keys at all, a built-in mock model keeps the whole app —
 chat, KB citations, tools, MCP — runnable and testable offline.
 
+## AI behaviour checklist (per docs/AGENTIC-AI.md)
+
+- **Scope allowlist:** `governance/policy.json` (`allowedTopics` /
+  `allowedKeywords`) under the constitution in `docs/AI_GOVERNANCE.md`.
+  Tighten it per app — the template defaults are deliberately broad.
+- **Refusal behaviour:** out-of-scope and below-relevance-threshold
+  questions get deterministic canned refusals before any model spend;
+  threshold misses are logged for eval review.
+- **Retrieval choice and why:** BM25 keyword ranking (exact terminology,
+  dependency-free, inspectable), top-5 labeled blocks, filter-before-rank.
+  For a tiny corpus, full-context stuffing may beat RAG — document the
+  choice if you switch. If retrieval alone answers, skip the model.
+- **Citation validation:** the model may cite only source IDs retrieval
+  returned; code drops invented citations before the answer is shown.
+- **PII handling and honest limits:** regex redaction (email/phone/SSN/
+  card/secrets) before the model call, plus allowlist-by-construction
+  context (profile fields are never interpolated). **Regex is not NER** —
+  free-text names in a question may not be scrubbed; don't overclaim.
+- **Evals:** golden set at `evals/golden.json`, run by
+  `tests/evals.test.ts`; governance tests in `tests/governance.test.ts`.
+  Add a failing golden case for every real failure before fixing it.
+- **MCP tools and schemas:** few, well-scoped tools in
+  `src/lib/server/tools.ts`, exposed via `POST /mcp` to scoped, hashed,
+  revocable agent tokens (`src/lib/server/mcp.ts`).
+- **Model tiering:** cheap/free/local router tier for routing/retrieval,
+  stronger specialist tier only for hard generation (`policy.json` tiers).
+- **Step/token caps:** `StepBudget`, rate limit, and daily token cap
+  enforced in code (`src/lib/server/governance.ts`).
+- **Deliberately NOT used:** no LangChain/LangGraph/AutoGen/CrewAI/
+  LlamaIndex-style framework — hand-rolled orchestration, BM25 RAG, and
+  schema validation in plain code. No analytics, trackers, or ads.
+
 ## Making it yours
 
 1. Rename the app (`package.json`, `APP_NAME`), set env vars.

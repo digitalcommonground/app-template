@@ -3,7 +3,16 @@
 This is the binding policy for every AI feature built from this template.
 Code enforces it in `src/lib/server/governance.ts`, `models.ts`, `kb.ts`,
 `tools.ts`, and `mcp.ts`; if code and this document disagree, that is a bug
-in one of them — fix it in the same PR.
+in one of them — fix it in the same PR. Machine-readable policy (scope
+allowlist, canned refusals, retrieval threshold, caps, model tiers) lives
+in `governance/policy.json`; the reasoning and lesson-by-lesson
+code/test map live in `docs/AGENTIC-AI.md`.
+
+**Core through-line: deterministic code around a probabilistic model.**
+The model proposes; code decides scope, data, tools, acceptable output,
+and refusal. Never rely on the prompt alone for a safety, privacy, or
+grounding rule. Every such rule has a code enforcement point and a test
+(governance tests + the golden set in `evals/golden.json`).
 
 ## Principles
 
