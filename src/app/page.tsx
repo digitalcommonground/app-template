@@ -1,8 +1,22 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  initialVoiceState, voiceTimedOut, voiceTransition,
+  type VoiceEffect, type VoiceEvent, type VoiceState,
+} from "@/lib/voice";
 
 interface Model { id: string; name: string; source: string; badge: { label: string } }
+// Minimal Web Speech shapes (not in TS DOM lib everywhere).
+interface RecognitionResultEvent { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }
+interface Recognition {
+  continuous: boolean; interimResults: boolean; lang: string;
+  onresult: ((e: RecognitionResultEvent) => void) | null;
+  onerror: (() => void) | null;
+  start: () => void; stop: () => void;
+}
+type RecognitionCtor = new () => Recognition;
+
 interface ChatResult {
   answer: string; refused: boolean;
   badge: { label: string } | null;
@@ -22,6 +36,10 @@ export default function Home() {
   const [useKb, setUseKb] = useState(true);
   const [result, setResult] = useState<ChatResult | null>(null);
   const [error, setError] = useState("");
+  const [voice, setVoice] = useState<VoiceState>(initialVoiceState);
+  const [voiceError, setVoiceError] = useState("");
+  const voiceRef = useRef(voice);
+  const recognitionRef = useRef<Recognition | null>(null);
   const [docTitle, setDocTitle] = useState("");
   const [docText, setDocText] = useState("");
 
@@ -50,15 +68,78 @@ export default function Home() {
     setModelsLoading(true); setModelsError(""); setModelsReload((n) => n + 1);
   };
 
-  async function ask(e: React.FormEvent) {
-    e.preventDefault(); setError("");
-    const r = await fetch("/api/chat", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ message, modelId, useKb, freeOnly }),
-    });
-    const data = await r.json();
-    if (!r.ok) setError(data.error ?? "Request failed"); else setResult(data);
+  async function askText(text: string) {
+    setError("");
+    try {
+      const r = await fetch("/api/chat", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message: text, modelId, useKb, freeOnly }),
+        signal: AbortSignal.timeout(90_000),
+      });
+      const data = await r.json();
+      if (!r.ok) { setError(data.error ?? "Request failed"); transitionVoice({ type: "error" }); }
+      else { setResult(data); transitionVoice({ type: "answer", text: data.answer ?? "" }); }
+    } catch {
+      setError("Request failed or timed out"); transitionVoice({ type: "error" });
+    }
   }
+  async function ask(e: React.FormEvent) {
+    e.preventDefault(); await askText(message);
+  }
+
+  // Hands-free voice (src/lib/voice.ts): UI runs the machine's effects.
+  // Feature-detected — browsers without speech recognition keep text.
+  function runVoiceEffects(effects: VoiceEffect[]) {
+    for (const fx of effects) {
+      if (fx.type === "startRecognition") {
+        const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
+        const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+        if (!Ctor) {
+          setVoiceError("Voice input is not supported in this browser; typing still works.");
+          transitionVoice({ type: "error" });
+          continue;
+        }
+        const rec = new Ctor();
+        rec.continuous = false; rec.interimResults = false;
+        rec.lang = navigator.language || "en-US";
+        rec.onresult = (ev) => {
+          const last = ev.results[ev.results.length - 1];
+          if (last?.isFinal) transitionVoice({ type: "transcript", text: last[0]?.transcript ?? "" });
+        };
+        rec.onerror = () => transitionVoice({ type: "error" });
+        recognitionRef.current = rec;
+        try { rec.start(); } catch { transitionVoice({ type: "error" }); }
+      } else if (fx.type === "stopRecognition") {
+        try { recognitionRef.current?.stop(); } catch { /* already stopped */ }
+        recognitionRef.current = null;
+      } else if (fx.type === "submit") {
+        setMessage(fx.text); void askText(fx.text);
+      } else if (fx.type === "speak") {
+        if ("speechSynthesis" in window) {
+          const utterance = new SpeechSynthesisUtterance(fx.text);
+          utterance.onend = () => transitionVoice({ type: "speechDone" });
+          utterance.onerror = () => transitionVoice({ type: "speechDone" });
+          window.speechSynthesis.speak(utterance);
+        } else transitionVoice({ type: "speechDone" });
+      } else if (fx.type === "cancelSpeech") {
+        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      }
+    }
+  }
+  function transitionVoice(event: VoiceEvent) {
+    const { state, effects } = voiceTransition(voiceRef.current, event);
+    voiceRef.current = state; setVoice(state);
+    runVoiceEffects(effects);
+  }
+  useEffect(() => {
+    const onVisibility = () => { if (document.hidden) transitionVoice({ type: "hide" }); };
+    const timer = setInterval(() => {
+      if (voiceTimedOut(voiceRef.current, Date.now())) transitionVoice({ type: "timeout" });
+    }, 30_000);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => { document.removeEventListener("visibilitychange", onVisibility); clearInterval(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   async function addDoc(e: React.FormEvent) {
     e.preventDefault(); setError("");
     const r = await fetch("/api/kb", {
@@ -112,6 +193,34 @@ export default function Home() {
         <label htmlFor="message">Question</label>
         <textarea id="message" rows={3} value={message} onChange={(e) => setMessage(e.target.value)} />
         <button type="submit">Ask</button>
+        <div className="row" aria-label="Voice controls">
+          <button type="button" aria-pressed={voice.mode === "handsFree"}
+            onClick={() => { setVoiceError(""); transitionVoice({ type: "tap", now: Date.now() }); }}>
+            {voice.mode === "handsFree" ? "Stop hands-free voice" : "Start hands-free voice"}
+          </button>
+          <button type="button"
+            onPointerDown={() => { setVoiceError(""); transitionVoice({ type: "holdStart", now: Date.now() }); }}
+            onPointerUp={() => transitionVoice({ type: "holdEnd" })}
+            onPointerLeave={() => transitionVoice({ type: "holdEnd" })}>
+            Hold to talk
+          </button>
+          {(voice.phase === "speaking" || voice.phase === "thinking") && (
+            <button type="button" onClick={() => transitionVoice({ type: "interrupt" })}>Interrupt</button>
+          )}
+        </div>
+        <label className="checkbox">
+          <input type="checkbox" checked={voice.wakePhraseEnabled}
+            onChange={(e) => transitionVoice({ type: "setWakePhrase", enabled: e.target.checked })} />
+          Require wake phrase (“{voice.wakePhrase}”) — off by default
+        </label>
+        <p aria-live="polite">
+          {voice.mode === "off" ? "Voice off." :
+            voice.phase === "listening" ? "Listening…" :
+            voice.phase === "thinking" ? "Thinking…" :
+            voice.phase === "speaking" ? "Speaking — Interrupt to barge in." : "Voice ready."}
+          {" "}Hands-free stops when the page hides or after 30 minutes.
+        </p>
+        {voiceError && <p className="error" role="alert">{voiceError}</p>}
         {error && <p className="error" role="alert">{error}</p>}
         {result && (
           <div aria-live="polite">
