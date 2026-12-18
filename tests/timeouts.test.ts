@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { complete, type ModelInfo } from "@/lib/server/models";
+import { clampEnvNumber } from "@/lib/server/config";
 import { isAbortError, TimeoutError, withTimeout } from "@/lib/server/timeouts";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -35,6 +36,18 @@ describe("bounded waits (models-hang lesson)", () => {
     };
     await expect(complete(model, [{ role: "user", content: "hi" }], 1_000))
       .rejects.toMatchObject({ status: 502, code: "provider_error" });
+  });
+
+  it("timeout config is validated and clamped (bad env cannot disable bounds)", () => {
+    expect(clampEnvNumber(undefined, 5_000, 100, 30_000)).toBe(5_000);
+    expect(clampEnvNumber("", 5_000, 100, 30_000)).toBe(5_000);
+    expect(clampEnvNumber("abc", 5_000, 100, 30_000)).toBe(5_000);
+    expect(clampEnvNumber("NaN", 5_000, 100, 30_000)).toBe(5_000);
+    expect(clampEnvNumber("Infinity", 5_000, 100, 30_000)).toBe(5_000);
+    expect(clampEnvNumber("-1", 5_000, 100, 30_000)).toBe(100);
+    expect(clampEnvNumber("0", 5_000, 100, 30_000)).toBe(100);
+    expect(clampEnvNumber("999999999", 5_000, 100, 30_000)).toBe(30_000);
+    expect(clampEnvNumber("2500", 5_000, 100, 30_000)).toBe(2_500);
   });
 
   it("isAbortError recognises abort/timeout rejections only", () => {
