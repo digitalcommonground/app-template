@@ -41,6 +41,7 @@ export default function Home() {
   const [voiceError, setVoiceError] = useState("");
   const voiceRef = useRef(voice);
   const recognitionRef = useRef<Recognition | null>(null);
+  const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [docTitle, setDocTitle] = useState("");
   const [docText, setDocText] = useState("");
 
@@ -93,6 +94,18 @@ export default function Home() {
   function runVoiceEffects(effects: VoiceEffect[]) {
     for (const fx of effects) {
       if (fx.type === "startRecognition") {
+        // Budgeted restart backoff from the state machine; a stop/hide
+        // in the meantime cancels the pending restart (timer cleared
+        // on stopRecognition, state re-checked when it fires).
+        if (fx.delayMs) {
+          if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
+          restartTimerRef.current = setTimeout(() => {
+            restartTimerRef.current = null;
+            if (voiceRef.current.mode === "handsFree" && voiceRef.current.phase === "listening")
+              runVoiceEffects([{ type: "startRecognition" }]);
+          }, fx.delayMs);
+          continue;
+        }
         const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
         const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
         if (!Ctor) {
@@ -115,6 +128,7 @@ export default function Home() {
         recognitionRef.current = rec;
         try { rec.start(); } catch { transitionVoice({ type: "error" }); }
       } else if (fx.type === "stopRecognition") {
+        if (restartTimerRef.current) { clearTimeout(restartTimerRef.current); restartTimerRef.current = null; }
         try { recognitionRef.current?.stop(); } catch { /* already stopped */ }
         recognitionRef.current = null;
       } else if (fx.type === "submit") {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  initialVoiceState, MAX_HANDS_FREE_MS, voiceTimedOut, voiceTransition, type VoiceState,
+  initialVoiceState, MAX_HANDS_FREE_MS, MAX_RESTARTS, voiceTimedOut, voiceTransition, type VoiceState,
 } from "@/lib/voice";
 
 const run = (s: VoiceState, ...events: Parameters<typeof voiceTransition>[1][]) => {
@@ -64,11 +64,11 @@ describe("hands-free voice state machine", () => {
       ...initialVoiceState(), mode: "handsFree", phase: "listening", wakePhraseEnabled: true,
     };
     expect(voiceTransition(gated, { type: "transcript", text: "just ask" }).effects)
-      .toEqual([{ type: "startRecognition" }]); // ignored, but mic restarts
+      .toEqual([{ type: "startRecognition", delayMs: 250 }]); // ignored, budgeted restart
     expect(voiceTransition(gated, { type: "transcript", text: "Hey assistant, just ask" }).effects)
       .toContainEqual({ type: "submit", text: "just ask" });
     expect(voiceTransition(gated, { type: "transcript", text: "hey assistant" }).effects)
-      .toEqual([{ type: "startRecognition" }]);
+      .toEqual([{ type: "startRecognition", delayMs: 250 }]);
   });
 
   it("recognition ending restarts hands-free listening, ends hold, no-ops when off", () => {
@@ -79,6 +79,37 @@ describe("hands-free voice state machine", () => {
     expect(hold.state.mode).toBe("off");
     const offState = voiceTransition(initialVoiceState(), { type: "recognitionEnded" });
     expect(offState.effects).toEqual([]);
+  });
+
+  it("restart budget: backoff doubles, budget spent stops the loop, submit resets", () => {
+    let s = run(initialVoiceState(), { type: "tap", now: 0 }).state;
+    const delays: (number | undefined)[] = [];
+    for (let i = 0; i < MAX_RESTARTS; i++) {
+      const r = voiceTransition(s, { type: "recognitionEnded" });
+      s = r.state; delays.push(r.effects[0]?.type === "startRecognition" ? r.effects[0].delayMs : undefined);
+    }
+    expect(delays).toEqual([250, 500, 1000, 2000, 4000]);
+    const spent = voiceTransition(s, { type: "recognitionEnded" });
+    expect(spent.state.mode).toBe("off");
+    expect(spent.effects.map((e) => e.type)).toEqual(["stopRecognition", "cancelSpeech"]);
+    // Successful submit resets the budget.
+    const reset = run(initialVoiceState(),
+      { type: "tap", now: 0 }, { type: "recognitionEnded" },
+      { type: "transcript", text: "hi" }, { type: "answer", text: "yo" }, { type: "speechDone" },
+      { type: "recognitionEnded" });
+    expect(reset.state.restartCount).toBe(1);
+  });
+
+  it("hold-to-talk never restarts on empty or wake-gated transcript", () => {
+    const empty = run(initialVoiceState(), { type: "holdStart", now: 0 }, { type: "transcript", text: "  " });
+    expect(empty.state.mode).toBe("off");
+    expect(empty.effects.filter((e) => e === "startRecognition")).toHaveLength(1);
+    const gated: VoiceState = {
+      ...initialVoiceState(), mode: "hold", phase: "listening", wakePhraseEnabled: true,
+    };
+    const r = voiceTransition(gated, { type: "transcript", text: "no wake phrase" });
+    expect(r.state.mode).toBe("off");
+    expect(r.effects).toEqual([{ type: "stopRecognition" }]);
   });
 
   it("transcripts outside listening are ignored; 30-minute cap applies", () => {

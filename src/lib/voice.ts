@@ -11,12 +11,18 @@
  *   start with it and the phrase is stripped before submit.
  * - Hiding the page or 30 minutes elapsed stops everything — a
  *   forgotten hands-free session must not keep the mic open.
- * - Recognition is restarted only after speech finishes, never in a
- *   tight auto-restart loop (some Android browsers chime per restart).
+ * - Recognition restarts are budgeted with backoff: at most
+ *   MAX_RESTARTS consecutive restarts (ignored utterance / silence
+ *   end) with doubling delay, then the loop stops instead of chiming
+ *   forever. A successful submit resets the budget. Hold-to-talk
+ *   never restarts — one press, one utterance.
  * Real-device mic behaviour still needs a manual test per app.
  */
 export const MAX_HANDS_FREE_MS = 30 * 60 * 1000;
 export const DEFAULT_WAKE_PHRASE = "hey assistant";
+export const MAX_RESTARTS = 5;
+export const RESTART_BASE_DELAY_MS = 250;
+export const RESTART_MAX_DELAY_MS = 4_000;
 
 export type VoiceMode = "off" | "handsFree" | "hold";
 export type VoicePhase = "idle" | "listening" | "thinking" | "speaking";
@@ -24,9 +30,11 @@ export interface VoiceState {
   mode: VoiceMode; phase: VoicePhase;
   wakePhraseEnabled: boolean; wakePhrase: string;
   startedAt: number | null;
+  /** Consecutive recognition restarts since last successful submit. */
+  restartCount: number;
 }
 export type VoiceEffect =
-  | { type: "startRecognition" }
+  | { type: "startRecognition"; delayMs?: number }
   | { type: "stopRecognition" }
   | { type: "submit"; text: string }
   | { type: "speak"; text: string }
@@ -49,11 +57,21 @@ export type VoiceEvent =
 export const initialVoiceState = (): VoiceState => ({
   mode: "off", phase: "idle",
   wakePhraseEnabled: false, wakePhrase: DEFAULT_WAKE_PHRASE,
-  startedAt: null,
+  startedAt: null, restartCount: 0,
 });
 
-const off = (s: VoiceState): VoiceState => ({ ...s, mode: "off", phase: "idle", startedAt: null });
+const off = (s: VoiceState): VoiceState => ({ ...s, mode: "off", phase: "idle", startedAt: null, restartCount: 0 });
 const stopEffects: VoiceEffect[] = [{ type: "stopRecognition" }, { type: "cancelSpeech" }];
+
+/** Budgeted restart with exponential backoff; budget spent = stop. */
+function restart(s: VoiceState): { state: VoiceState; effects: VoiceEffect[] } {
+  if (s.restartCount >= MAX_RESTARTS) return { state: off(s), effects: stopEffects };
+  const delayMs = Math.min(RESTART_MAX_DELAY_MS, RESTART_BASE_DELAY_MS * 2 ** s.restartCount);
+  return {
+    state: { ...s, restartCount: s.restartCount + 1 },
+    effects: [{ type: "startRecognition", delayMs }],
+  };
+}
 
 export function voiceTransition(
   s: VoiceState, e: VoiceEvent,
@@ -64,13 +82,13 @@ export function voiceTransition(
     case "tap":
       if (s.mode === "handsFree") return { state: off(s), effects: stopEffects };
       return {
-        state: { ...s, mode: "handsFree", phase: "listening", startedAt: e.now },
+        state: { ...s, mode: "handsFree", phase: "listening", startedAt: e.now, restartCount: 0 },
         effects: [{ type: "startRecognition" }],
       };
     case "holdStart":
       if (s.mode !== "off") return { state: s, effects: [] };
       return {
-        state: { ...s, mode: "hold", phase: "listening", startedAt: e.now },
+        state: { ...s, mode: "hold", phase: "listening", startedAt: e.now, restartCount: 0 },
         effects: [{ type: "startRecognition" }],
       };
     case "holdEnd":
@@ -84,13 +102,19 @@ export function voiceTransition(
         // Ignored utterance: recognition already ended (one-shot), so
         // restart it — otherwise the UI says "Listening" with no mic.
         // Restarting on a final transcript is not a tight loop.
-        if (!text.toLowerCase().startsWith(phrase))
-          return { state: s, effects: [{ type: "startRecognition" }] };
+        if (!text.toLowerCase().startsWith(phrase)) {
+          // Hold-to-talk never restarts: one press, one utterance.
+          if (s.mode === "hold") return { state: off(s), effects: [{ type: "stopRecognition" }] };
+          return restart(s);
+        }
         text = text.slice(phrase.length).replace(/^[\s,.:;!?-]+/, "").trim();
       }
-      if (!text) return { state: s, effects: [{ type: "startRecognition" }] };
+      if (!text) {
+        if (s.mode === "hold") return { state: off(s), effects: [{ type: "stopRecognition" }] };
+        return restart(s);
+      }
       return {
-        state: { ...s, phase: "thinking" },
+        state: { ...s, phase: "thinking", restartCount: 0 },
         effects: [{ type: "stopRecognition" }, { type: "submit", text }],
       };
     }
@@ -107,7 +131,7 @@ export function voiceTransition(
       // listening; hold-to-talk ends. After an error the mode is
       // already off, so this is a no-op and cannot loop.
       if (s.phase !== "listening") return { state: s, effects: [] };
-      if (s.mode === "handsFree") return { state: s, effects: [{ type: "startRecognition" }] };
+      if (s.mode === "handsFree") return restart(s);
       return { state: off(s), effects: [] };
     case "interrupt":
       if (s.phase !== "speaking" && s.phase !== "thinking") return { state: s, effects: [] };
