@@ -47,6 +47,7 @@ npm run build
 | Lessons: agentic AI, mapped to code + tests | `docs/AGENTIC-AI.md` |
 | Lessons: cryptography for novices (passkey vs passphrase, zero-knowledge, wrapping) | `docs/CRYPTOGRAPHY.md` |
 | User guide (scope/refusals, privacy, models, approvals) | `docs/USER-GUIDE.md`, `GET /api/docs/user` (signed-in) |
+| MCP operator guide (identities, scopes, expiry/rotation, approvals, agent vault) | `docs/MCP.md` |
 | Agent discovery (no secrets; tools still need a scoped token) | `GET /llms.txt`, `GET /.well-known/mcp.json` |
 | AI governance constitution + enforcement map | `docs/AI_GOVERNANCE.md` |
 | Vercel + Neon deploy, domains, passkey RP notes | `docs/DEPLOY.md` |
@@ -57,7 +58,10 @@ npm run build
 | Prompts library, skills | `src/lib/server/prompts.ts`, `skills.ts` |
 | Knowledge base (BM25, citations, injection labelling) | `src/lib/server/kb.ts` |
 | Tools (gating, approval seam, audit) | `src/lib/server/tools.ts` |
-| MCP for agents (scoped hashed tokens) | `src/lib/server/mcp.ts`, `POST /mcp` |
+| MCP for agents (scoped, expiring, hashed tokens) | `src/lib/server/mcp.ts`, `POST /mcp` |
+| Per-agent encrypted vault (share-to-agent, owner recovery wrap) | `src/lib/server/agentVault.ts`, `POST /api/vault/share` |
+| Bounded waits (timeouts, picker error + Retry) | `src/lib/server/timeouts.ts` |
+| Hands-free voice (tap/hold/interrupt, wake phrase off) | `src/lib/voice.ts` |
 | Tests (Vitest + coverage thresholds) | `tests/`, `vitest.config.ts` |
 | CI | `.github/workflows/ci.yml` |
 
@@ -91,7 +95,10 @@ chat, KB citations, tools, MCP — runnable and testable offline.
   Add a failing golden case for every real failure before fixing it.
 - **MCP tools and schemas:** few, well-scoped tools in
   `src/lib/server/tools.ts`, exposed via `POST /mcp` to scoped, hashed,
-  revocable agent tokens (`src/lib/server/mcp.ts`).
+  expiring, revocable agent tokens (`src/lib/server/mcp.ts`).
+  Operators: `docs/MCP.md`. Secrets reach agents only via the
+  per-agent encrypted vault (share-to-agent + owner recovery wrap),
+  never via human credentials.
 - **Model tiering:** cheap/free/local router tier for routing/retrieval,
   stronger specialist tier only for hard generation (`policy.json` tiers).
 - **Step/token caps:** `StepBudget`, rate limit, and daily token cap

@@ -1,4 +1,12 @@
 name: CI
+# No false-alarm workflows (docs/SDLC.md section 10):
+# - Deploy workflows stay manual-only (workflow_dispatch) until their
+#   secrets/permissions/target are proven; a push-triggered deploy that
+#   cannot succeed fails every PR and teaches people to ignore red CI.
+# - actions/dependency-review-action is unsupported on PRIVATE repos
+#   without paid GitHub Advanced Security. Do not add it to a private
+#   copy of this template; keep secret scanning + this gate instead.
+#   (On this public repo it would work and is welcome.)
 on:
   push:
     branches: [main]

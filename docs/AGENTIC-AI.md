@@ -104,8 +104,10 @@ on failure, drop/refuse rather than ship unchecked model text.
 ## 6. MCP and hand-rolled tools
 
 - Few, well-scoped MCP tools with clear schemas and least privilege
-  (`src/lib/server/mcp.ts`, `tools.ts`): scoped, hashed, revocable agent
-  tokens; per-agent namespace; audit on every call.
+  (`src/lib/server/mcp.ts`, `tools.ts`): scoped, hashed, **expiring**,
+  revocable agent tokens; per-agent namespace (incl. the encrypted
+  per-agent vault, `agentVault.ts`); audit on every call. Operator
+  guide: `docs/MCP.md`.
 - Hand-rolled is fine and often preferable: plain JSON-RPC, plain-code
   orchestration stages, schema validation in code.
 - Run code / call the tool, don't guess: deterministic tools for
@@ -129,6 +131,35 @@ on failure, drop/refuse rather than ship unchecked model text.
   limit); structured handoffs; deterministic stop conditions. Watch for
   hallucination, endless loops, tool misuse, grounding loss, drift.
 
+## 8. Hands-free voice: a state machine, not a pile of callbacks
+
+Tap-to-talk loop (listen → submit → speak → listen), hold-to-talk
+one-shot, interrupt/barge-in, and an optional wake phrase **off by
+default** — implemented as a pure, unit-tested state machine
+(`src/lib/voice.ts`); the UI only runs its effects (recognition,
+speech synthesis, submit) and feature-detects the Web Speech APIs so
+unsupported browsers keep the text path. Hard stops: page hide and a
+30-minute cap, so a forgotten session never keeps the mic open.
+Restart recognition only after speech finishes — tight auto-restart
+loops chime on some Android browsers. Voice transcripts go through
+the same governance pipeline as typed text; voice is an input
+modality, not a bypass. Real-device mic testing is a per-app manual
+step. Tests: `tests/voice.test.ts`.
+
+## 9. Bounded waits: no unbounded await in a request path
+
+The models-hang lesson: a model picker hung forever on cold start
+because catalog/DB/provider reads had no deadline. Rule: **every**
+DB and provider call in a request path is bounded, and the UI
+surfaces failure as an error with **Retry**, never an endless
+spinner. Here: `withTimeout` + typed 504s (`src/lib/server/timeouts.ts`),
+`MODELS_TIMEOUT_MS` bounds `/api/models`, `PROVIDER_TIMEOUT_MS` bounds
+provider completions, and the picker bounds its own fetch (8s) and
+shows loading → error + Retry. When swapping in Postgres, set
+connection/statement/query timeouts in the driver too — an app-level
+race does not cancel a stuck query server-side. Tests:
+`tests/timeouts.test.ts`.
+
 ## Lesson → code → test map
 
 | Lesson | Code | Test |
@@ -147,3 +178,6 @@ on failure, drop/refuse rather than ship unchecked model text.
 | Small scoped MCP tools | `mcp.ts`, `tools.ts` | `tests/mcp.test.ts`, `tests/tools.test.ts` |
 | Tiering + step/token caps | `governance.ts tierFor/StepBudget` | `tests/governance.test.ts` |
 | Hand-rolled, no framework | whole `src/lib/server/` | dependency list in `package.json` |
+| Hands-free voice loop, wake phrase off, hide/timeout stop | `src/lib/voice.ts`, page voice controls | `tests/voice.test.ts` |
+| Bounded DB/provider waits, picker error + Retry | `timeouts.ts`, `/api/models`, picker UI | `tests/timeouts.test.ts` |
+| Per-agent vault, owner recovery wrap, expiring tokens | `agentVault.ts`, `mcp.ts`, `docs/MCP.md` | `tests/agent-vault.test.ts` |

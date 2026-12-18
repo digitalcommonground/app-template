@@ -8,11 +8,13 @@ Analogies first, then the accurate version, then the honest limits.
 passphrase produces *the key that decrypts your data*. Those are
 different jobs, and confusing them is the most common design mistake.
 
-> Scope note: this template ships passkey login, password hashing, and
-> hashed session/agent tokens. It does **not** yet ship a vault,
-> AES-GCM encryption, key wrapping, or WebAuthn PRF unlock — those
-> sections describe the pattern to follow when an app adds one, and say
-> so explicitly. Never claim a protection the code does not have.
+> Scope note: this template ships passkey login, password hashing,
+> hashed session/agent tokens, and the per-agent encrypted-vault seam
+> (§9: server stores opaque ciphertext + wrapped keys only). It does
+> **not** ship a human vault UI, client-side AES-GCM encryption, or
+> WebAuthn PRF unlock — those sections describe the pattern to follow
+> when an app adds one, and say so explicitly. Never claim a
+> protection the code does not have.
 
 ## 1. Passkey vs master passphrase: different jobs
 
@@ -237,7 +239,38 @@ SHA-256-hashed, passkey public keys stored (`crypto.ts`,
 - Overclaiming: "military-grade", "unhackable", "zero-knowledge" when
   the server holds keys. Honest limits build more trust than slogans.
 
-## 9. Where each concept lives in this repo
+## 9. Per-agent vaults: owner recovery wrap + share-to-agent
+
+Agents need secrets too — and the worst way to give them one is a
+human's password or a copy of the human vault. The pattern (from the
+passwords app's agent access), implemented as a seam in
+`src/lib/server/agentVault.ts` with tools in `tools.ts`:
+
+- **Separate identity per agent.** One agent, one purpose, one
+  namespace, scoped + expiring + revocable token (hashed at rest).
+  The agent's encrypted namespace is **unreachable from the human
+  vault**, and no agent tool can reach human-vault items.
+- **Share explicitly, per item.** The owner encrypts client-side with
+  a fresh item key (§5), wraps that key **for the agent**, and wraps
+  it again **for owner recovery**. Only ciphertext, nonce, and the
+  two wraps reach the server (`POST /api/vault/share`). The recovery
+  wrap is mandatory — sharing must never strand the owner if the
+  agent identity or token is lost, revoked, or expires.
+- **Agent reads narrowly.** `vault_list` returns metadata only;
+  `vault_get` returns ciphertext + nonce + the agent wrap, never the
+  owner recovery wrap. Another agent (or a non-owner) gets the same
+  404 as a missing item, so existence doesn't leak across namespaces.
+- **Audit without secrets.** Share/read/unshare events log item ids
+  only — never labels, ciphertext, wraps, or plaintext.
+- **Cutting access.** Unshare deletes the agent's copy; revoking or
+  expiring the token cuts reads instantly; owner recovery still
+  works. Honest limit (§5): anything already decrypted stays
+  decrypted — unshare/rotation protects the future, not the past.
+
+Operator how-to: `docs/MCP.md` §4. Tests: `tests/agent-vault.test.ts`
+(isolation, recovery-wrap non-disclosure, gating, audit hygiene).
+
+## 10. Where each concept lives in this repo
 
 | Concept | Where | Status |
 | --- | --- | --- |
@@ -246,13 +279,16 @@ SHA-256-hashed, passkey public keys stored (`crypto.ts`,
 | Token hashing (SHA-256, hashed at rest) | `hashToken`; sessions in `auth.ts`, agent tokens in `mcp.ts` | implemented |
 | CSPRNG ids/tokens, constant-time compare | `newId`/`newToken`, `timingSafeEqual` in `crypto.ts` | implemented |
 | TLS in transit | hosting platform (Vercel) + HTTPS origins for passkeys | platform |
-| Zero-knowledge vault, AES-GCM, nonces | — | **not implemented**; follow §2/§5 |
-| Key wrapping (passphrase / org / recovery) | — | **not implemented**; follow §5/§7 |
+| Per-agent vault seam (ciphertext + agent/owner-recovery wraps, isolation, audit) | `src/lib/server/agentVault.ts`, `vault_list`/`vault_get` tools | implemented (§9) |
+| Human zero-knowledge vault, client AES-GCM, nonces | — | **not implemented**; follow §2/§5 |
+| Key wrapping (passphrase / org / recovery) | agent/owner-recovery wraps stored opaquely (§9); client wrap/unwrap not shipped | partial; follow §5/§7 |
 | WebAuthn PRF unlock | — | **not implemented**; trade-offs in §5 |
 | Agent token "wrapping" | tokens are hashed, not wrapped — server never needs the raw token back | by design |
 
 Tests proving the implemented half: `tests/auth.test.ts` (hashed
-sessions, admin denial), `tests/mcp.test.ts` (token auth/scoping).
+sessions, admin denial), `tests/mcp.test.ts` (token auth/scoping),
+`tests/agent-vault.test.ts` (per-agent isolation, recovery wrap,
+expiry).
 A vault feature must add tests for: wrong passphrase fails to unwrap,
 tampered ciphertext fails authentication, nonce uniqueness across
 encryptions, passphrase change re-wraps without re-encrypting items,

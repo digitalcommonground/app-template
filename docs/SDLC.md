@@ -93,7 +93,27 @@ Vercel team (set `git config user.name`/`user.email` accordingly per repo),
 or land an owner-authored commit on top. Check the deployment actually
 went Ready — a blocked deployment fails silently from the pusher's view.
 
-## 10. Security-sensitive work
+## 10. CI hygiene: no false-alarm workflows
+
+CI that is red for reasons unrelated to the change trains everyone to
+ignore red CI. Two lessons, both learned the hard way:
+
+- **Deploy workflows are manual-only** (`workflow_dispatch`) until
+  their secrets, permissions, and target are proven end to end. A
+  push-triggered deploy/check workflow that cannot succeed (missing
+  secrets, owner-only deploys, unconfigured environment) fails on
+  every PR and drowns real failures. Promote to automatic only after
+  a manual run succeeds and a maintainer approves the trigger.
+- **Dependency-review action needs GitHub Advanced Security on
+  private repos.** `actions/dependency-review-action` is unsupported
+  on private repositories without paid GHAS — adding it there makes
+  every PR red for a billing reason, not a code reason. On private
+  repos, remove/skip it (keep the checks that do run: lint,
+  typecheck, tests, build, secret scanning) and say why in a comment.
+  On public repos it works and is welcome. "Keep it free, make it
+  pass" beats a permanently red gate nobody reads.
+
+## 11. Security-sensitive work
 
 Auth, passkeys, agent tokens, tool execution, file upload, and provider
 URLs get: a threat model (above), server-side enforcement (never trust the

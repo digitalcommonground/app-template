@@ -38,6 +38,13 @@ with Postgres behind the same interface:
   Review migrations like code; never edit a shipped migration.
 - Keep token/session storage hashed-at-rest exactly as the in-memory store
   does — the schema stores hashes, never raw tokens.
+- Tables also include `agent_vault_items` (ciphertext + nonce + agent
+  wrap + owner-recovery wrap; see `docs/CRYPTOGRAPHY.md` §9) and
+  `agent_tokens.expires_at` — expiry is mandatory, not optional.
+- **Bound every DB wait** (models-hang lesson): set connection,
+  statement, and query timeouts in the driver/pool, and keep
+  `MODELS_TIMEOUT_MS` finite. A cold-start query with no deadline
+  hangs the model picker; the picker must error + offer Retry.
 
 ## 2. Vercel project
 
@@ -92,7 +99,16 @@ for local/self-hosted runs. In production they will simply report
 unavailable unless you host a reachable model server; the UI badge keeps
 local vs cloud honest either way.
 
-## 5. Before real users — checklist
+## 5. CI / deploy workflow triggers
+
+Deploy workflows start **manual-only** (`workflow_dispatch`): a
+push-triggered deploy that lacks secrets/permissions fails every PR
+and teaches people to ignore red CI (see `docs/SDLC.md` §10). The
+same section covers dependency review: unsupported on private repos
+without paid GitHub Advanced Security — skip it there, keep secret
+scanning and the test gate, and comment why.
+
+## 6. Before real users — checklist
 
 - [ ] Postgres store + migrations replace the in-memory store
 - [ ] Retention policy set and documented; audit-log retention ≥ 30 days
