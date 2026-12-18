@@ -1,0 +1,98 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  getAgentVaultItem, getOwnerRecoveryItem, listAgentVault, shareToAgent, unshareFromAgent,
+} from "@/lib/server/agentVault";
+import { register } from "@/lib/server/auth";
+import { authenticateAgent, createAgent } from "@/lib/server/mcp";
+import { resetStore, store } from "@/lib/server/store";
+import { runTool, type ToolContext } from "@/lib/server/tools";
+
+beforeEach(() => resetStore());
+
+const blob = {
+  label: "shared note", ciphertext: "Y2lwaGVydGV4dA==", nonce: "bm9uY2U=",
+  wrappedKeyForAgent: "d3JhcC1mb3ItYWdlbnQ=", wrappedKeyForOwnerRecovery: "d3JhcC1mb3Itb3duZXI=",
+};
+
+function setup() {
+  const { user: admin } = register("admin@example.com", "long-password-1");
+  const { user: owner } = register("owner@example.com", "long-password-2");
+  const a = createAgent(admin, "vault-reader", "vault", ["vault:read"]);
+  const b = createAgent(admin, "other-agent", "vault", ["vault:read"]);
+  return { admin, owner, a, b };
+}
+
+describe("per-agent vault + share-to-agent", () => {
+  it("owner shares; agent reads ciphertext + agent wrap, never the recovery wrap", () => {
+    const { owner, a } = setup();
+    const item = shareToAgent(owner, { agentId: a.agent.id, ...blob });
+    const got = getAgentVaultItem(a.agent.id, item.id);
+    expect(got.ciphertext).toBe(blob.ciphertext);
+    expect(got.wrappedKeyForAgent).toBe(blob.wrappedKeyForAgent);
+    expect(JSON.stringify(got)).not.toContain(blob.wrappedKeyForOwnerRecovery);
+    expect(listAgentVault(a.agent.id).map((i) => i.id)).toEqual([item.id]);
+    expect(JSON.stringify(listAgentVault(a.agent.id))).not.toContain(blob.ciphertext);
+  });
+
+  it("isolation: another agent and non-owner get 404; owner recovery works", () => {
+    const { owner, a, b } = setup();
+    const item = shareToAgent(owner, { agentId: a.agent.id, ...blob });
+    expect(() => getAgentVaultItem(b.agent.id, item.id)).toThrow(/not found/);
+    expect(listAgentVault(b.agent.id)).toEqual([]);
+    expect(() => getOwnerRecoveryItem(b.agent.id, item.id)).toThrow(/not found/);
+    const recovery = getOwnerRecoveryItem(owner.id, item.id);
+    expect(recovery.wrappedKeyForOwnerRecovery).toBe(blob.wrappedKeyForOwnerRecovery);
+    expect(JSON.stringify(recovery)).not.toContain(blob.wrappedKeyForAgent);
+  });
+
+  it("recovery wrap is mandatory; agents cannot share; oversized rejected", () => {
+    const { owner, a, b } = setup();
+    expect(() => shareToAgent(owner, { agentId: a.agent.id, ...blob, wrappedKeyForOwnerRecovery: "" }))
+      .toThrow(/wrappedKeyForOwnerRecovery/);
+    expect(() => shareToAgent(a.agent, { agentId: b.agent.id, ...blob })).toThrow(/Agents cannot share/);
+    expect(() => shareToAgent(owner, { agentId: a.agent.id, ...blob, ciphertext: "x".repeat(65_537) }))
+      .toThrow(/exceeds/);
+    expect(() => shareToAgent(owner, { agentId: owner.id, ...blob })).toThrow(/Agent not found/);
+  });
+
+  it("audit records ids only — no label, ciphertext, or wraps", () => {
+    const { owner, a } = setup();
+    const item = shareToAgent(owner, { agentId: a.agent.id, ...blob });
+    getAgentVaultItem(a.agent.id, item.id);
+    const auditBlob = JSON.stringify(store.audit);
+    expect(auditBlob).toContain("vault.shared_to_agent");
+    expect(auditBlob).not.toContain(blob.ciphertext);
+    expect(auditBlob).not.toContain(blob.label);
+    expect(auditBlob).not.toContain(blob.wrappedKeyForAgent);
+  });
+
+  it("vault tools are scope/namespace gated; unshare cuts access", () => {
+    const { owner, a } = setup();
+    const item = shareToAgent(owner, { agentId: a.agent.id, ...blob });
+    const ctx: ToolContext = { actorId: a.agent.id, role: "agent", scopes: ["vault:read"], namespace: "vault" };
+    expect(runTool(ctx, "vault_list", {}).status).toBe("ok");
+    const got = runTool(ctx, "vault_get", { itemId: item.id });
+    expect(got.status).toBe("ok");
+    const kbCtx: ToolContext = { ...ctx, scopes: ["kb:read"], namespace: "kb" };
+    expect(() => runTool(kbCtx, "vault_get", { itemId: item.id })).toThrow(/outside your scope/);
+    unshareFromAgent(owner.id, item.id);
+    expect(() => getAgentVaultItem(a.agent.id, item.id)).toThrow(/not found/);
+  });
+});
+
+describe("agent token expiry", () => {
+  it("tokens expire by default and expired tokens are refused", () => {
+    const { admin } = setup();
+    const { token, tokenRecord } = createAgent(admin, "short-lived", "kb", ["kb:read"], { ttlDays: 1 });
+    expect(tokenRecord.expiresAt).toBeGreaterThan(Date.now());
+    const req = () => new Request("http://x/mcp", { method: "POST", headers: { authorization: `Bearer ${token}` } });
+    expect(authenticateAgent(req()).agent.id).toBe(tokenRecord.agentId);
+    tokenRecord.expiresAt = Date.now() - 1;
+    expect(() => authenticateAgent(req())).toThrow(/agent token/);
+  });
+  it("ttlDays is bounded", () => {
+    const { admin } = setup();
+    expect(() => createAgent(admin, "x", "kb", [], { ttlDays: 0 })).toThrow(/ttlDays/);
+    expect(() => createAgent(admin, "x", "kb", [], { ttlDays: 10_000 })).toThrow(/ttlDays/);
+  });
+});

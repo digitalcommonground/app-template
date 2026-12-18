@@ -23,7 +23,7 @@ export function mcpDiscovery(origin: string) {
       auth: {
         type: "bearer",
         description:
-          "Scoped, revocable agent token issued by an admin; hashed at rest (SHA-256), namespaced per agent, every call audit-logged. No anonymous tool access.",
+          "Scoped, expiring, revocable agent token issued by an admin; hashed at rest (SHA-256), namespaced per agent, every call audit-logged. No anonymous tool access. Operator guide: docs/MCP.md in the repository.",
       },
     },
     tools: TOOLS.map((t) => ({
@@ -36,6 +36,7 @@ export function mcpDiscovery(origin: string) {
     })),
     docs: {
       agents: "AGENTS.md in the repository (operating manual, never-do list, handoff format)",
+      mcpOperatorGuide: "docs/MCP.md in the repository (agent identities, scopes, expiry/rotation, approvals, per-agent vault sharing)",
       userGuide: `${origin}/api/docs/user (sign-in required)`,
       llmsTxt: `${origin}/llms.txt`,
     },
@@ -64,6 +65,8 @@ export function llmsTxt(origin: string): string {
   tools/list, tools/call). Bearer token required: scoped, revocable,
   hashed at rest, namespaced per agent. No anonymous tool access.
 - Machine-readable discovery: ${origin}/.well-known/mcp.json
+- Operator guide: docs/MCP.md in the repository (identities, scopes,
+  expiry/rotation, approvals, per-agent vault share-to-agent pattern).
 - Operating manual: AGENTS.md in the repository (SDLC, governance
   gates, never-do list, stop conditions, handoff format).
 - Constitution: docs/AI_GOVERNANCE.md; machine-readable policy:
