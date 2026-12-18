@@ -1,0 +1,94 @@
+/**
+ * Authenticated MCP for agents: POST /mcp, Streamable-HTTP style
+ * JSON-RPC (hand-rolled, no framework). Humans sign in with
+ * passkey/password; agents are users with role "agent" plus scoped,
+ * revocable tokens hashed at rest. Tools are namespaced per agent.
+ * Roadmap: A2A agent-card discovery can sit in front of this endpoint
+ * (capabilities + auth), with MCP inside/after discovery.
+ */
+import { audit } from "./audit";
+import { hashToken, newId, newToken } from "./crypto";
+import { HttpError } from "./http";
+import { store, type AgentToken, type User } from "./store";
+import { runTool, visibleTools, type ToolContext } from "./tools";
+
+export function createAgent(admin: User, name: string, namespace: string, scopes: string[]):
+  { agent: User; token: string; tokenRecord: AgentToken } {
+  const agent: User = {
+    id: newId("agt_"), email: `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}@agents.invalid`,
+    name, role: "agent", passwordHash: null, createdAt: Date.now(),
+  };
+  store.users.set(agent.id, agent);
+  const token = `dcg_agent_${newToken()}`;
+  const tokenRecord: AgentToken = {
+    id: newId("tok_"), agentId: agent.id, name, tokenHash: hashToken(token),
+    scopes, namespace, revoked: false, createdAt: Date.now(),
+  };
+  store.agentTokens.set(tokenRecord.id, tokenRecord);
+  audit(admin.id, "mcp.agent_created", `${agent.id} ns=${namespace} scopes=${scopes.join(",")}`);
+  return { agent, token, tokenRecord }; // raw token shown once, never stored
+}
+export function revokeAgentToken(admin: User, tokenId: string): void {
+  const t = store.agentTokens.get(tokenId);
+  if (!t) throw new HttpError(404, "Token not found", "not_found");
+  t.revoked = true;
+  audit(admin.id, "mcp.token_revoked", tokenId);
+}
+export function authenticateAgent(req: Request): { agent: User; ctx: ToolContext } {
+  const header = req.headers.get("authorization") ?? "";
+  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+  const record = token
+    ? [...store.agentTokens.values()].find((t) => t.tokenHash === hashToken(token) && !t.revoked)
+    : undefined;
+  const agent = record ? store.users.get(record.agentId) : undefined;
+  if (!record || !agent || agent.role !== "agent") {
+    audit("anonymous", "mcp.auth_failed");
+    throw new HttpError(401, "Valid agent token required", "unauthenticated");
+  }
+  return { agent, ctx: { actorId: agent.id, role: "agent", scopes: record.scopes, namespace: record.namespace } };
+}
+
+interface JsonRpc { jsonrpc?: string; id?: unknown; method?: string; params?: Record<string, unknown> }
+const rpcResult = (id: unknown, result: unknown) => ({ jsonrpc: "2.0", id: id ?? null, result });
+const rpcError = (id: unknown, code: number, message: string) =>
+  ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
+
+/** Pure handler (testable without HTTP): initialize, tools/list, tools/call, ping. */
+export function handleMcp(ctx: ToolContext, agent: User, body: JsonRpc): unknown {
+  const id = body.id ?? null;
+  switch (body.method) {
+    case "initialize":
+      audit(agent.id, "mcp.initialize");
+      return rpcResult(id, {
+        protocolVersion: "2025-03-26",
+        serverInfo: { name: "digitalcommonground-app-template", version: "0.1.0" },
+        capabilities: { tools: {} },
+      });
+    case "ping":
+      return rpcResult(id, {});
+    case "tools/list":
+      return rpcResult(id, {
+        tools: visibleTools(ctx).map((t) => ({
+          name: t.name, description: t.description, inputSchema: t.inputSchema,
+        })),
+      });
+    case "tools/call": {
+      const name = String(body.params?.name ?? "");
+      const args = (body.params?.arguments ?? {}) as Record<string, unknown>;
+      try {
+        const result = runTool(ctx, name, args);
+        audit(agent.id, "mcp.tools_call", name);
+        return rpcResult(id, {
+          content: [{ type: "text", text: JSON.stringify(result) }],
+          isError: false,
+        });
+      } catch (e) {
+        const message = e instanceof Error ? e.message : "Tool failed";
+        audit(agent.id, "mcp.tools_call_denied", name);
+        return rpcResult(id, { content: [{ type: "text", text: message }], isError: true });
+      }
+    }
+    default:
+      return rpcError(id, -32601, `Method not found: ${body.method ?? ""}`);
+  }
+}
