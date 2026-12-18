@@ -8,7 +8,7 @@ beforeEach(() => resetStore());
 
 function setup() {
   const { user: admin } = register("a@example.com", "long-password-1");
-  const { agent, token, tokenRecord } = createAgent(admin, "kb-reader", "kb", ["kb:read"]);
+  const { token, tokenRecord } = createAgent(admin, "kb-reader", "kb", ["kb:read"]);
   const req = new Request("http://localhost:3000/mcp", { method: "POST", headers: { authorization: `Bearer ${token}` } });
   const auth = authenticateAgent(req);
   return { admin, token, tokenRecord, agent: auth.agent, ctx: auth.ctx };

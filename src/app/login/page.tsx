@@ -1,8 +1,10 @@
 "use client";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 export default function Login() {
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -18,7 +20,7 @@ export default function Login() {
     setError("");
     try {
       await post(`/api/auth/${mode}`, { email, password });
-      window.location.href = "/";
+      router.push("/"); router.refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "Failed"); }
   }
   async function passkeyLogin() {
@@ -27,7 +29,7 @@ export default function Login() {
       const { options, challengeId } = await post("/api/auth/passkey/login/options", {});
       const response = await startAuthentication({ optionsJSON: options });
       await post("/api/auth/passkey/login/verify", { challengeId, response });
-      window.location.href = "/";
+      router.push("/"); router.refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "Passkey sign-in failed"); }
   }
   async function passkeyRegister() {

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 interface Model { id: string; name: string; source: string; badge: { label: string } }
@@ -56,14 +57,14 @@ export default function Home() {
       <h1>Governed AI, passkeys, knowledge base, agent MCP</h1>
       <p>A Digital Common Ground template app. Sign in to try the chat, model
       sources with free-only filtering, and the citable knowledge base.</p>
-      <p><a href="/login">Sign in or create the first (admin) account</a></p>
+      <p><Link href="/login">Sign in or create the first (admin) account</Link></p>
     </section>
   );
 
   return (
     <>
       <h1>Ask</h1>
-      <p>Signed in as {user.email} ({user.role}).{user.role === "admin" && <> <a href="/admin">Admin area</a></>}</p>
+      <p>Signed in as {user.email} ({user.role}).{user.role === "admin" && <> <Link href="/admin">Admin area</Link></>}</p>
       <form className="card" onSubmit={ask}>
         <div className="row">
           <div>
