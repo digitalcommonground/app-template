@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Digital Common Ground — App Template</title>
+<meta name="description" content="A runnable Next.js + TypeScript template: passkey auth, AI governance, knowledge base, gated tools and agent MCP, with heavy tests and CI.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <span class="brand">Digital Common Ground</span>
+  <nav aria-label="Sections">
+    <a href="#includes">Includes</a>
+    <a href="#agentic">Agentic AI</a>
+    <a href="#use">Use it</a>
+    <a href="#architecture">Architecture</a>
+    <a href="#checklist">Checklist</a>
+  </nav>
+</header>
+<main id="main">
+  <section class="hero">
+    <h1>App Template</h1>
+    <p class="lede">A runnable starting point for new Digital Common Ground
+    web/AI apps — passkeys, governed AI chat, a citable knowledge base,
+    permission-gated tools, and an authenticated MCP endpoint for agents.
+    Heavy unit tests, CI, and a written process from the first commit.</p>
+    <p>
+      <a class="button" href="https://github.com/digitalcommonground/app-template">Use this template on GitHub</a>
+      <a class="button ghost" href="#use">Setup steps</a>
+    </p>
+    <p class="muted">Free and open. This page has no analytics, trackers, or cookies.</p>
+  </section>
+
+  <section id="includes">
+    <h2>What's included</h2>
+    <div class="grid">
+      <article><h3>SDLC</h3><p>Design note first, branch from latest main and rebase, small conventional commits, independent review on every PR, merge only on green, production smoke test. <code>docs/SDLC.md</code></p></article>
+      <article><h3>Heavy testing</h3><p>Vitest with coverage thresholds; tests for auth guards, admin denial, model filtering, prompts/skills, KB search, tool gating, MCP auth, and golden-set evals. CI runs lint, typecheck, tests+coverage, build.</p></article>
+      <article><h3>AI governance</h3><p>A constitution (<code>docs/AI_GOVERNANCE.md</code>) plus machine-readable policy (<code>governance/policy.json</code>): allowlist, free-only, caps, audit, transparency badge, no training on user data by default.</p></article>
+      <article><h3>Auth &amp; passkeys</h3><p>WebAuthn registration/login with host-derived RP ID, email/password fallback, hashed sessions, roles: admin, user, agent.</p></article>
+      <article><h3>Admin-only docs</h3><p>Enforced server-side: non-admins get 403/404 and admin content never enters their client bundle. Tests prove the denial.</p></article>
+      <article><h3>Model sources</h3><p>Source filter + Free-only toggle (unknown-priced models hidden), local presets for Docker Model Runner and OpenAI-compatible servers, env-configured keys, offline mock model.</p></article>
+      <article><h3>Prompts &amp; skills</h3><p>Named system-prompt presets with CRUD, picked per chat; reusable markdown skill bundles, versioned with append-only history.</p></article>
+      <article><h3>Knowledge base</h3><p>Upload, chunk, BM25 search, cited answers. Retrieved blocks are labeled untrusted; invented citations are dropped in code.</p></article>
+      <article><h3>Gated tools</h3><p>Small, well-scoped tools with per-tool permission gating, a human-approval seam for destructive actions, and an audit log.</p></article>
+      <article><h3>Agent MCP</h3><p><code>POST /mcp</code> for agents: scoped, revocable tokens hashed at rest, per-agent namespace, every call audit-logged.</p></article>
+    </div>
+  </section>
+
+  <section id="agentic">
+    <h2>Agentic AI lessons, built in</h2>
+    <p><strong>Deterministic code around a probabilistic model.</strong> The
+    model proposes; code decides scope, data, tools, acceptable output, and
+    refusal. Every safety, privacy, and grounding rule has a code
+    enforcement point and a test (<code>docs/AGENTIC-AI.md</code> maps each
+    lesson to both).</p>
+    <ul>
+      <li>BM25 retrieval grounding: top-k labeled blocks, citation allowlist validation, filter-before-rank, threshold refusal with logged misses.</li>
+      <li>Scope allowlist + canned refusals before any model spend.</li>
+      <li>Pre-model guardrails: injection blocks, rate/length caps, PII redaction in code — with honest limits (regex is not NER).</li>
+      <li>Golden-set evals and governance unit tests asserting the deterministic layer.</li>
+      <li>Context engineering: minimal context, distinct memory types (episodic, semantic, procedural, short-term).</li>
+      <li>Lean specialists, model tiering, step/token caps enforced in code.</li>
+      <li>Hand-rolled orchestration — no agent framework. Plain code pipeline stages you can read and test.</li>
+    </ul>
+  </section>
+
+  <section id="use">
+    <h2>Use it</h2>
+    <ol>
+      <li>Click <strong>Use this template</strong> on GitHub, or clone:
+        <pre><code>git clone git@github.com:digitalcommonground/app-template.git my-app
+cd my-app
+cp .env.example .env.local
+npm install
+npm run dev</code></pre></li>
+      <li>Create the first account — it becomes admin. Add a passkey; password always works as fallback.</li>
+      <li>Run the full gate before every PR:
+        <pre><code>npm run lint
+npm run typecheck
+npm run test:coverage
+npm run build</code></pre></li>
+      <li>Deploy on Vercel + Neon following <code>docs/DEPLOY.md</code> (env vars, migrations, custom domain + passkey RP notes, Hobby author rule).</li>
+    </ol>
+  </section>
+
+  <section id="architecture">
+    <h2>Architecture</h2>
+    <p>Next.js (App Router) + TypeScript, one deployable — matching the
+    sibling llm-chat app so patterns and reviewers transfer. Route handlers
+    stay thin; all logic lives in <code>src/lib/server/</code> where Vitest
+    tests it directly. One store seam starts in-memory for dev/tests and
+    swaps to Neon Postgres for production. Humans and agents are both
+    users: passkey/password + session for humans, scoped tokens over MCP
+    for agents. Governance is a pipeline, not a prompt.</p>
+    <pre aria-label="Architecture diagram"><code>Browser ──HTTPS──► Next.js app (Vercel)
+                     ├─ src/app/          pages + thin API routes
+                     ├─ src/lib/server/   auth · models · governance
+                     │                    prompts · skills · kb
+                     │                    tools · mcp · audit
+                     └─ store seam ──► in-memory │ Neon Postgres
+Agents ──POST /mcp (scoped token)──► same logic, agent namespace</code></pre>
+  </section>
+
+  <section id="checklist">
+    <h2>README checklist</h2>
+    <p>Every app built from this template states, in its README:</p>
+    <ul class="checklist">
+      <li>Scope allowlist and refusal behaviour</li>
+      <li>Retrieval choice (BM25 vs stuffing vs none) and why</li>
+      <li>Citation validation against retrieved source IDs</li>
+      <li>PII handling and its honest limits</li>
+      <li>Eval / golden-set location and governance tests</li>
+      <li>MCP tools and schemas, least privilege per tool</li>
+      <li>Model tiering and step/token caps</li>
+      <li>What is deliberately NOT used (no framework claims)</li>
+    </ul>
+  </section>
+</main>
+<footer>
+  <p>Digital Common Ground — free public-good software. No ads, no trackers.</p>
+</footer>
+<script src="main.js"></script>
+</body>
+</html>

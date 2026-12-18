@@ -4,6 +4,21 @@ The template runs anywhere Node 22+ runs. The supported production path is
 Vercel (app) + Neon (Postgres), matching the sibling Digital Common Ground
 apps.
 
+## Two deploy modes — read this first
+
+This repo carries a `vercel.json` that deploys **`site/` as a static
+docs/landing page** (framework: Other/static, output directory `site`,
+no build command, no env vars). That is how the template's own public
+page is hosted: import the repo into Vercel as project `app-template`
+under the Digital Common Ground team and it just works.
+
+When you build a real app from the template, you deploy the **Next.js
+app** instead: delete `vercel.json` (and `site/` if you don't want the
+landing page) in your copy, then import with the Next.js framework
+preset and follow the rest of this document. Do not ship the static
+`vercel.json` with an app deployment — it would serve the landing page
+instead of your app.
+
 ## 1. Database (Neon)
 
 1. Create a Neon project (or add Neon from the Vercel Marketplace, which
