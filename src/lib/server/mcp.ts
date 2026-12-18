@@ -12,17 +12,31 @@ import { HttpError } from "./http";
 import { store, type AgentToken, type User } from "./store";
 import { runTool, visibleTools, type ToolContext } from "./tools";
 
-export function createAgent(admin: User, name: string, namespace: string, scopes: string[]):
-  { agent: User; token: string; tokenRecord: AgentToken } {
+export const DEFAULT_AGENT_TOKEN_TTL_DAYS = 90;
+export const MAX_AGENT_TOKEN_TTL_DAYS = 365;
+
+/**
+ * Agent identities are separate from humans, one per purpose, with
+ * scoped, expiring, revocable tokens (docs/MCP.md). Expiry is
+ * mandatory: a forgotten agent token must die on its own.
+ */
+export function createAgent(
+  admin: User, name: string, namespace: string, scopes: string[],
+  opts: { ttlDays?: number } = {},
+): { agent: User; token: string; tokenRecord: AgentToken } {
+  const ttlDays = opts.ttlDays ?? DEFAULT_AGENT_TOKEN_TTL_DAYS;
+  if (!Number.isFinite(ttlDays) || ttlDays < 1 || ttlDays > MAX_AGENT_TOKEN_TTL_DAYS)
+    throw new HttpError(400, `ttlDays must be 1..${MAX_AGENT_TOKEN_TTL_DAYS}`, "bad_ttl");
   const agent: User = {
     id: newId("agt_"), email: `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}@agents.invalid`,
-    name, role: "agent", passwordHash: null, createdAt: Date.now(),
+    name, role: "agent", passwordHash: null, createdAt: Date.now(), createdById: admin.id,
   };
   store.users.set(agent.id, agent);
   const token = `dcg_agent_${newToken()}`;
   const tokenRecord: AgentToken = {
     id: newId("tok_"), agentId: agent.id, name, tokenHash: hashToken(token),
     scopes, namespace, revoked: false, createdAt: Date.now(),
+    expiresAt: Date.now() + ttlDays * 24 * 60 * 60 * 1000,
   };
   store.agentTokens.set(tokenRecord.id, tokenRecord);
   audit(admin.id, "mcp.agent_created", `${agent.id} ns=${namespace} scopes=${scopes.join(",")}`);
@@ -38,7 +52,8 @@ export function authenticateAgent(req: Request): { agent: User; ctx: ToolContext
   const header = req.headers.get("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
   const record = token
-    ? [...store.agentTokens.values()].find((t) => t.tokenHash === hashToken(token) && !t.revoked)
+    ? [...store.agentTokens.values()].find(
+        (t) => t.tokenHash === hashToken(token) && !t.revoked && t.expiresAt > Date.now())
     : undefined;
   const agent = record ? store.users.get(record.agentId) : undefined;
   if (!record || !agent || agent.role !== "agent") {

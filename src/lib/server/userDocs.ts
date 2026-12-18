@@ -27,8 +27,13 @@ export const USER_DOCS = [
     body: "State goal, audience, and format; one task per message; use the exact terms from your documents (search is keyword-based). Check citations for anything that matters and note which model answered. Destructive tool actions pause for human approval — read the exact proposed action before approving; approving is your signature.",
   },
   {
+    slug: "voice-and-loading",
+    title: "Voice and when things fail to load",
+    body: "Hands-free voice (where supported): tap for the listen-answer-speak loop, hold-to-talk for one question, Interrupt to barge in; the optional wake phrase is off by default, and voice stops when the page hides or after 30 minutes. If the model list fails to load, the picker shows an error with Retry instead of spinning forever. Sharing an item to an agent shares that one encrypted item to that one agent — never your password or whole vault — and you keep a recovery copy.",
+  },
+  {
     slug: "safety-controls",
     title: "Safety controls",
-    body: "Approvals for destructive tools, Free-only/source/knowledge-base toggles per chat, deployment policy enforced server-side, scoped revocable agent tokens hashed at rest, and an operator audit log. Passkey sign-in is preferred (phishing-resistant) with password fallback; see docs/CRYPTOGRAPHY.md in the repository for why a passkey proves identity but does not by itself decrypt a vault.",
+    body: "Approvals for destructive tools, Free-only/source/knowledge-base toggles per chat, deployment policy enforced server-side, scoped expiring revocable agent tokens hashed at rest, and an operator audit log. Passkey sign-in is preferred (phishing-resistant) with password fallback; see docs/CRYPTOGRAPHY.md in the repository for why a passkey proves identity but does not by itself decrypt a vault.",
   },
 ] as const;

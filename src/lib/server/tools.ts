@@ -6,6 +6,7 @@
 import { audit } from "./audit";
 import { newId } from "./crypto";
 import { HttpError } from "./http";
+import { getAgentVaultItem, listAgentVault } from "./agentVault";
 import { searchKb } from "./kb";
 import { store, type Role } from "./store";
 
@@ -30,6 +31,18 @@ export const TOOLS: ToolDef[] = [
     description: "Echo text back (deterministic demo tool).",
     inputSchema: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
     run: (_ctx, args) => ({ text: String(args.text ?? "") }),
+  },
+  {
+    name: "vault_list", namespace: "vault", requiredScope: "vault:read",
+    description: "List metadata of encrypted items shared to this agent. Ciphertext is fetched per item with vault_get; the human vault is never exposed.",
+    inputSchema: { type: "object", properties: {} },
+    run: (ctx) => ({ items: listAgentVault(ctx.actorId) }),
+  },
+  {
+    name: "vault_get", namespace: "vault", requiredScope: "vault:read",
+    description: "Fetch one item shared to this agent: ciphertext + nonce + key wrapped for this agent. Decrypt client-side; the owner recovery wrap is never returned.",
+    inputSchema: { type: "object", properties: { itemId: { type: "string" } }, required: ["itemId"] },
+    run: (ctx, args) => getAgentVaultItem(ctx.actorId, String(args.itemId ?? "")),
   },
   {
     name: "note_delete", namespace: "kb", requiredScope: "kb:write", requiresApproval: true,

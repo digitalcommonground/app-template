@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- Review mediums fixed: agent identities record their creating admin
+  and only that owner/admin may share into the agent vault (100-item
+  cap); vault labels are client-encrypted (`labelCiphertext`, never
+  plaintext); timeout/rate/cap env config is validated and clamped so
+  bad values cannot disable bounds; voice recognition restarts are
+  budgeted (5) with exponential backoff and hold-to-talk never
+  restarts.
+
+- Lessons sync from llm-chat/passwords work: per-agent encrypted
+  vaults with mandatory owner recovery wrap + share-to-agent pattern
+  (`agentVault.ts`, `vault_list`/`vault_get`, `POST /api/vault/share`),
+  expiring agent tokens (default 90d), MCP operator guide
+  (`docs/MCP.md`), hands-free voice pattern (tap loop, hold-to-talk,
+  interrupt, wake phrase off by default, hide/30-minute stop;
+  `src/lib/voice.ts`), models-hang fix (bounded DB/provider timeouts,
+  picker error + Retry), and CI hygiene lessons (deploy workflows
+  manual-only; dependency-review unsupported on private repos without
+  paid GitHub Advanced Security). Docs + site Lessons tabs updated.
+
 - Lessons + docs for users and agents: `docs/CRYPTOGRAPHY.md`
   (passkey vs master passphrase, zero-knowledge, KDFs, AES-GCM,
   key wrapping, PRF trade-offs, honest implemented/not-implemented

@@ -114,6 +114,23 @@ cloud, and free/paid/unknown pricing.
 - Report bad answers with the question you asked; real failures become
   regression tests (golden-set evals) in this template's process.
 
+## Voice and when things fail to load
+
+- **Hands-free voice** (where the browser supports it): tap to start
+  the listen → answer → speak loop, hold-to-talk for one question,
+  Interrupt to barge in. An optional wake phrase is **off by
+  default**. Voice stops when the page hides or after 30 minutes.
+  Transcripts go through the same checks as typed questions.
+- **Model list fails to load:** the picker shows an error with a
+  **Retry** button instead of spinning forever. Retry once; if it
+  keeps failing, the operator has a database/provider problem to fix
+  — your question and documents are not lost.
+- **Sharing with an agent:** if an app lets you share an item to an
+  agent, you share that one item, encrypted, to that one agent —
+  never your password or your whole vault. You keep a recovery copy,
+  and unsharing/revoking cuts the agent's access. Anything the agent
+  already read stays read, so share narrowly.
+
 ## Safety controls you can see
 
 - **Approvals:** destructive tools (e.g. deleting a document) pause
@@ -124,8 +141,8 @@ cloud, and free/paid/unknown pricing.
   (allowlists, local-only) is set by the operator and enforced
   server-side.
 - **Audit:** sign-ins, tool calls, approvals, refusals, and model use
-  are logged for the operator; agent tokens are scoped, revocable,
-  and hashed at rest.
+  are logged for the operator; agent tokens are scoped, expiring,
+  revocable, and hashed at rest.
 - **Sign-in:** passkey preferred (phishing-resistant), password
   fallback. See `docs/CRYPTOGRAPHY.md` for why a passkey proves
   identity but does not by itself decrypt a vault.

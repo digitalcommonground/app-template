@@ -41,11 +41,13 @@
       <article><h3>AI governance</h3><p>A constitution (<code>docs/AI_GOVERNANCE.md</code>) plus machine-readable policy (<code>governance/policy.json</code>): allowlist, free-only, caps, audit, transparency badge, no training on user data by default.</p></article>
       <article><h3>Auth &amp; passkeys</h3><p>WebAuthn registration/login with host-derived RP ID, email/password fallback, hashed sessions, roles: admin, user, agent.</p></article>
       <article><h3>Admin-only docs</h3><p>Enforced server-side: non-admins get 403/404 and admin content never enters their client bundle. Tests prove the denial.</p></article>
-      <article><h3>Model sources</h3><p>Source filter + Free-only toggle (unknown-priced models hidden), local presets for Docker Model Runner and OpenAI-compatible servers, env-configured keys, offline mock model.</p></article>
+      <article><h3>Model sources</h3><p>Source filter + Free-only toggle (unknown-priced models hidden), local presets for Docker Model Runner and OpenAI-compatible servers, env-configured keys, offline mock model. Bounded DB/provider timeouts — the picker errors with Retry, never spins forever.</p></article>
       <article><h3>Prompts &amp; skills</h3><p>Named system-prompt presets with CRUD, picked per chat; reusable markdown skill bundles, versioned with append-only history.</p></article>
       <article><h3>Knowledge base</h3><p>Upload, chunk, BM25 search, cited answers. Retrieved blocks are labeled untrusted; invented citations are dropped in code.</p></article>
       <article><h3>Gated tools</h3><p>Small, well-scoped tools with per-tool permission gating, a human-approval seam for destructive actions, and an audit log.</p></article>
-      <article><h3>Agent MCP</h3><p><code>POST /mcp</code> for agents: scoped, revocable tokens hashed at rest, per-agent namespace, every call audit-logged.</p></article>
+      <article><h3>Agent MCP</h3><p><code>POST /mcp</code> for agents: scoped, expiring, revocable tokens hashed at rest, per-agent namespace, every call audit-logged. Operator guide in <code>docs/MCP.md</code>.</p></article>
+      <article><h3>Per-agent vault</h3><p>Share one encrypted item to one agent identity — ciphertext plus key wrapped for the agent and for owner recovery. Human vault unreachable; audit logs ids only.</p></article>
+      <article><h3>Hands-free voice</h3><p>Tap-to-talk loop, hold-to-talk, interrupt, optional wake phrase off by default, stops on page hide or after 30 minutes. A tested state machine, not callback soup.</p></article>
     </div>
   </section>
 
@@ -76,6 +78,8 @@
           <li>Context engineering: minimal context, distinct memory types (episodic, semantic, procedural, short-term).</li>
           <li>Lean specialists, model tiering, step/token caps enforced in code.</li>
           <li>Hand-rolled orchestration — no agent framework. Plain code pipeline stages you can read and test.</li>
+          <li><strong>Hands-free voice</strong> as a pure state machine: tap loop, hold-to-talk, interrupt/barge-in, wake phrase off by default, hard stop on page hide / 30 minutes; transcripts run the same governance pipeline.</li>
+          <li><strong>Bounded waits:</strong> every DB/provider call in a request path has a deadline; the model picker shows loading, then an error with Retry — never an endless spinner (the models-hang lesson).</li>
         </ul>
         <p>Full map of lesson → code → test:
         <a href="https://github.com/digitalcommonground/app-template/blob/main/docs/AGENTIC-AI.md">docs/AGENTIC-AI.md</a></p>
@@ -97,11 +101,13 @@
           <li><strong>AES-GCM</strong> authenticated encryption; fresh random nonce per encryption, never reused with the same key.</li>
           <li><strong>Key wrapping:</strong> a random vault key encrypts items; the passphrase-derived key wraps the vault key — change passphrase or share an org key per member without re-encrypting everything. WebAuthn PRF can add passkey unlock, with support/recovery trade-offs.</li>
           <li><strong>TLS</strong> protects data in transit, <strong>at-rest</strong> encryption protects stored disks, <strong>zero-knowledge</strong> keeps keys off the server entirely — say which you provide.</li>
+          <li><strong>Per-agent vaults:</strong> each agent identity gets its own encrypted namespace, unreachable from the human vault. Share-to-agent is explicit per item: ciphertext + key wrapped for the agent + key wrapped for <em>owner recovery</em> (mandatory, never returned to the agent). Unshare/revoke/expire cuts access; audit logs ids only.</li>
           <li>Novice traps: rolling your own crypto, plaintext in logs, weak/reused passphrase, fast hashes for passwords, reused nonces, overclaiming.</li>
         </ul>
         <p>Honest status: this template implements passkeys, scrypt password
-        hashing, and hashed tokens; the vault pattern is documented, not yet
-        shipped. Full guide with analogies:
+        hashing, hashed expiring tokens, and the per-agent vault seam
+        (opaque ciphertext + wraps); a human vault UI with client-side
+        encryption is documented, not yet shipped. Full guide with analogies:
         <a href="https://github.com/digitalcommonground/app-template/blob/main/docs/CRYPTOGRAPHY.md">docs/CRYPTOGRAPHY.md</a></p>
       </div>
 
@@ -113,6 +119,9 @@
           <li><strong>Privacy:</strong> local models keep data on your machine; cloud models receive the redacted prompt + retrieved passages, never your profile fields. Redaction is regex, not a human reader — don't paste secrets.</li>
           <li><strong>Models:</strong> every answer is badged (model, source, local/cloud, free/paid). Free-only hides paid <em>and</em> unknown-priced models. Start free/local, escalate when quality needs it.</li>
           <li><strong>Review:</strong> check citations; destructive actions pause for your approval — approving is your signature.</li>
+          <li><strong>Voice:</strong> hands-free tap loop, hold-to-talk, Interrupt to barge in; wake phrase off by default; stops when the page hides or after 30 minutes.</li>
+          <li><strong>When loading fails:</strong> the model picker errors with a Retry button instead of spinning forever.</li>
+          <li><strong>Sharing with an agent:</strong> one encrypted item to one agent, never your password or whole vault; you keep a recovery copy and can unshare.</li>
         </ul>
         <p>Full guide (also served to signed-in users at <code>/api/docs/user</code>):
         <a href="https://github.com/digitalcommonground/app-template/blob/main/docs/USER-GUIDE.md">docs/USER-GUIDE.md</a></p>
@@ -124,7 +133,9 @@
           <li><strong>Operating manual:</strong> <code>AGENTS.md</code> — design note, branch/rebase, small conventional commits, full gate, independent review, merge only when told; never-do list (secrets, spending, deleting, weakening auth), stop conditions, handoff format.</li>
           <li><strong>Governance:</strong> constitution in <code>docs/AI_GOVERNANCE.md</code>, machine-readable policy in <code>governance/policy.json</code>.</li>
           <li><strong>Discovery:</strong> running apps serve <code>/llms.txt</code> and <code>/.well-known/mcp.json</code> (endpoint, auth, tool schemas — generated from code, no secrets).</li>
-          <li><strong>MCP:</strong> <code>POST /mcp</code>, scoped revocable Bearer tokens hashed at rest, per-agent namespace, least-privilege tools, human approval for destructive calls, every call audit-logged.</li>
+          <li><strong>MCP:</strong> <code>POST /mcp</code>, scoped expiring revocable Bearer token hashed at rest, per-agent namespace, least-privilege tools, human approval for destructive calls, every call audit-logged. Operator guide: <a href="https://github.com/digitalcommonground/app-template/blob/main/docs/MCP.md">docs/MCP.md</a> (identities, scopes, expiry/rotation, approvals, troubleshooting).</li>
+          <li><strong>Agent vault:</strong> secrets only via share-to-agent (per-agent encrypted namespace, owner recovery wrap, human vault unreachable) — never human credentials.</li>
+          <li><strong>CI hygiene:</strong> deploy workflows manual-only until proven; dependency-review is unsupported on private repos without paid GitHub Advanced Security — skip it there, keep secret scanning, no false-alarm red CI.</li>
           <li><strong>Visibility:</strong> admin docs admin-only (server-enforced), user docs for signed-in users, agent docs via repo/discovery.</li>
         </ul>
         <p>Start here:

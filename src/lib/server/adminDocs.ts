@@ -13,7 +13,7 @@ export const ADMIN_DOCS = [
   {
     slug: "agents",
     title: "Agent tokens",
-    body: "Create agent users and scoped tokens from the admin API. Tokens are hashed at rest and revocable; scope them to one namespace and the fewest scopes that work (docs/AI_GOVERNANCE.md).",
+    body: "Create agent users and scoped tokens from the admin API. Tokens are hashed at rest, expiring, and revocable; scope them to one namespace and the fewest scopes that work, rotate before expiry, and share secrets only via the per-agent vault with owner recovery wrap (docs/MCP.md).",
   },
   {
     slug: "incidents",

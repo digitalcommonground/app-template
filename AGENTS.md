@@ -15,6 +15,7 @@ same PR.
 | `governance/policy.json` | Machine-readable policy: scope allowlist, refusals, caps, tiers |
 | `docs/AGENTIC-AI.md` | Lessons, each mapped to code + test |
 | `docs/CRYPTOGRAPHY.md` | Crypto for novices; what is / is not implemented |
+| `docs/MCP.md` | Agent-operator guide: identities, scopes, expiry/rotation, approvals, agent vault |
 | `docs/USER-GUIDE.md` | What users are told — keep code and guide in agreement |
 | `docs/ARCHITECTURE.md`, `docs/DEPLOY.md` | Structure, deploy/env/domain rules |
 
@@ -38,7 +39,11 @@ drift from the tool registry; neither contains secrets.
    why. Tests ship with the code they cover.
 4. **Full gate green before review:**
    `npm run lint && npm run typecheck && npm run test:coverage && npm run build`
-   CI runs the same gate; red CI is a stop sign.
+   CI runs the same gate; red CI is a stop sign. No false-alarm
+   workflows: deploy workflows manual-only (`workflow_dispatch`)
+   until proven; dependency-review is unsupported on private repos
+   without paid GitHub Advanced Security — skip it there, keep
+   secret scanning (`docs/SDLC.md` §10).
 5. **Independent review on every PR** (not the author): correctness,
    regressions, edge cases, security/privacy, overlap with sibling
    work, whether tests prove the claim. Address findings or record why
@@ -69,19 +74,31 @@ Never enforce a safety/privacy/grounding rule by prompt alone.
 - Audit events, never secret values or message bodies by default.
 - Golden-set evals (`evals/golden.json`); every real failure becomes a
   case before it is fixed.
+- Bounded waits: every DB/provider call in a request path has a
+  deadline; pickers/lists error with Retry, never spin forever
+  (`src/lib/server/timeouts.ts`).
+- Voice is an input modality, not a bypass: transcripts run the same
+  pipeline; wake phrase off by default; stop on hide/timeout
+  (`src/lib/voice.ts`).
 
 ## Tools and least privilege
 
 Tools live in `src/lib/server/tools.ts`; agents reach them via
 `POST /mcp` (JSON-RPC: `initialize`, `ping`, `tools/list`,
-`tools/call`) with a scoped, revocable Bearer token, hashed at rest
-(SHA-256), namespaced per agent (`src/lib/server/mcp.ts`). Current
+`tools/call`) with a scoped, expiring, revocable Bearer token, hashed at rest
+(SHA-256), namespaced per agent (`src/lib/server/mcp.ts`).
+Operator guide: `docs/MCP.md`. Secrets reach agents only through the
+per-agent encrypted vault (`src/lib/server/agentVault.ts`:
+share-to-agent with a mandatory owner recovery wrap, human vault
+unreachable, audit ids only) — never human credentials. Current
 registry (authoritative list: `/.well-known/mcp.json` / `tools/list`):
 
 | Tool | Namespace | Scope | Approval | Input |
 | --- | --- | --- | --- | --- |
 | `kb_search` | `kb` | `kb:read` | no | `{query: string}` |
 | `echo` | `util` | `util:run` | no | `{text: string}` |
+| `vault_list` | `vault` | `vault:read` | no | `{}` (metadata only) |
+| `vault_get` | `vault` | `vault:read` | no | `{itemId: string}` (ciphertext + agent wrap only) |
 | `note_delete` | `kb` | `kb:write` | **human approval** | `{documentId: string}` |
 
 Rules: few, well-scoped tools; JSON-schema inputs validated in code;
