@@ -11,7 +11,7 @@ export async function POST(req: Request) {
   try {
     const owner = requireUser(req);
     const b = await readJson<{
-      agentId: string; label: string; ciphertext: string; nonce: string;
+      agentId: string; labelCiphertext: string; ciphertext: string; nonce: string;
       wrappedKeyForAgent: string; wrappedKeyForOwnerRecovery: string;
     }>(req);
     const item = shareToAgent(owner, b);

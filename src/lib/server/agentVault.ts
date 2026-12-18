@@ -7,7 +7,8 @@
  * is explicit and per item: the owner encrypts client-side with a fresh
  * item key, wraps that key for the agent AND wraps it again for owner
  * recovery, and uploads only ciphertext + wraps. The server cannot
- * decrypt, audit logs record item ids only (never labels/ciphertext),
+ * decrypt, audit logs record item ids only (never labels/ciphertext); labels
+ * are encrypted client-side too (labelCiphertext), never plaintext,
  * and revoking/expiring the agent token cuts access without touching
  * the owner's recovery path. See docs/CRYPTOGRAPHY.md and docs/MCP.md.
  */
@@ -17,10 +18,11 @@ import { HttpError } from "./http";
 import { store, type AgentVaultItem, type User } from "./store";
 
 const MAX_CIPHERTEXT = 65_536;
+export const MAX_AGENT_VAULT_ITEMS = 100;
 const MAX_WRAP = 4_096;
 
 export interface ShareToAgentInput {
-  agentId: string; label: string; ciphertext: string; nonce: string;
+  agentId: string; /** Label encrypted client-side with the item key; server-opaque. */ labelCiphertext: string; ciphertext: string; nonce: string;
   wrappedKeyForAgent: string; wrappedKeyForOwnerRecovery: string;
 }
 
@@ -37,12 +39,19 @@ export function shareToAgent(owner: User, input: ShareToAgentInput): AgentVaultI
   if (owner.role === "agent")
     throw new HttpError(403, "Agents cannot share into another agent's vault", "vault_forbidden");
   const agent = store.users.get(input.agentId);
-  if (!agent || agent.role !== "agent")
+  // Owner binding: only the admin who created the agent (or any admin)
+  // may share into its vault. Others get the same 404 as a missing
+  // agent — no existence leak, no dumping into someone else's agent.
+  if (!agent || agent.role !== "agent" ||
+      (owner.role !== "admin" && agent.createdById !== owner.id))
     throw new HttpError(404, "Agent not found", "not_found");
+  const existing = [...store.agentVaultItems.values()].filter((i) => i.agentId === agent.id).length;
+  if (existing >= MAX_AGENT_VAULT_ITEMS)
+    throw new HttpError(413, `Agent vault is full (${MAX_AGENT_VAULT_ITEMS} items)`, "vault_full");
   const now = Date.now();
   const item: AgentVaultItem = {
     id: newId("av_"), agentId: agent.id, ownerId: owner.id,
-    label: requireBlob(input.label, "label", 120),
+    labelCiphertext: requireBlob(input.labelCiphertext, "labelCiphertext", 1_024),
     ciphertext: requireBlob(input.ciphertext, "ciphertext", MAX_CIPHERTEXT),
     nonce: requireBlob(input.nonce, "nonce", 256),
     wrappedKeyForAgent: requireBlob(input.wrappedKeyForAgent, "wrappedKeyForAgent", MAX_WRAP),
@@ -61,7 +70,7 @@ export function shareToAgent(owner: User, input: ShareToAgentInput): AgentVaultI
 export function listAgentVault(agentId: string) {
   return [...store.agentVaultItems.values()]
     .filter((i) => i.agentId === agentId)
-    .map((i) => ({ id: i.id, label: i.label, ownerId: i.ownerId, createdAt: i.createdAt, updatedAt: i.updatedAt }));
+    .map((i) => ({ id: i.id, labelCiphertext: i.labelCiphertext, ownerId: i.ownerId, createdAt: i.createdAt, updatedAt: i.updatedAt }));
 }
 
 /**
@@ -75,7 +84,7 @@ export function getAgentVaultItem(agentId: string, itemId: string) {
     throw new HttpError(404, "Vault item not found", "not_found");
   audit(agentId, "vault.agent_read", item.id);
   return {
-    id: item.id, label: item.label, ciphertext: item.ciphertext,
+    id: item.id, labelCiphertext: item.labelCiphertext, ciphertext: item.ciphertext,
     nonce: item.nonce, wrappedKeyForAgent: item.wrappedKeyForAgent,
   };
 }
@@ -87,7 +96,7 @@ export function getOwnerRecoveryItem(ownerId: string, itemId: string) {
     throw new HttpError(404, "Vault item not found", "not_found");
   audit(ownerId, "vault.owner_recovery_read", item.id);
   return {
-    id: item.id, label: item.label, agentId: item.agentId,
+    id: item.id, labelCiphertext: item.labelCiphertext, agentId: item.agentId,
     ciphertext: item.ciphertext, nonce: item.nonce,
     wrappedKeyForOwnerRecovery: item.wrappedKeyForOwnerRecovery,
   };

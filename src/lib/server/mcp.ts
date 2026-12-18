@@ -29,7 +29,7 @@ export function createAgent(
     throw new HttpError(400, `ttlDays must be 1..${MAX_AGENT_TOKEN_TTL_DAYS}`, "bad_ttl");
   const agent: User = {
     id: newId("agt_"), email: `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}@agents.invalid`,
-    name, role: "agent", passwordHash: null, createdAt: Date.now(),
+    name, role: "agent", passwordHash: null, createdAt: Date.now(), createdById: admin.id,
   };
   store.users.set(agent.id, agent);
   const token = `dcg_agent_${newToken()}`;

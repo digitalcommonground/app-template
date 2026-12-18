@@ -4,7 +4,7 @@
  * production (docs/DEPLOY.md §1). Nothing else in the codebase keeps state.
  */
 export type Role = "admin" | "user" | "agent";
-export interface User { id: string; email: string; name: string; role: Role; passwordHash: string | null; createdAt: number }
+export interface User { id: string; email: string; name: string; role: Role; passwordHash: string | null; createdAt: number; /** Agent identities only: admin who created (owns) this agent. */ createdById?: string | null }
 export interface Session { tokenHash: string; userId: string; expiresAt: number }
 export interface Passkey { id: string; userId: string; publicKey: string; counter: number; transports: string[]; name: string; createdAt: number }
 export interface Challenge { id: string; kind: "register" | "login"; challenge: string; userId: string | null; expiresAt: number }
@@ -22,7 +22,7 @@ export interface AgentToken { id: string; agentId: string; name: string; tokenHa
  * Plaintext and unwrapped keys never reach the server.
  */
 export interface AgentVaultItem {
-  id: string; agentId: string; ownerId: string; label: string;
+  id: string; agentId: string; ownerId: string; /** Client-encrypted label; opaque to server, never plaintext. */ labelCiphertext: string;
   ciphertext: string; nonce: string;
   wrappedKeyForAgent: string; wrappedKeyForOwnerRecovery: string;
   createdAt: number; updatedAt: number;

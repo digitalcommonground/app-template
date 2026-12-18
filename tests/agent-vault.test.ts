@@ -10,14 +10,14 @@ import { runTool, type ToolContext } from "@/lib/server/tools";
 beforeEach(() => resetStore());
 
 const blob = {
-  label: "shared note", ciphertext: "Y2lwaGVydGV4dA==", nonce: "bm9uY2U=",
+  labelCiphertext: "ZW5jcnlwdGVkLWxhYmVs", ciphertext: "Y2lwaGVydGV4dA==", nonce: "bm9uY2U=",
   wrappedKeyForAgent: "d3JhcC1mb3ItYWdlbnQ=", wrappedKeyForOwnerRecovery: "d3JhcC1mb3Itb3duZXI=",
 };
 
 function setup() {
   const { user: admin } = register("admin@example.com", "long-password-1");
   const { user: owner } = register("owner@example.com", "long-password-2");
-  const a = createAgent(admin, "vault-reader", "vault", ["vault:read"]);
+  const a = createAgent(owner, "vault-reader", "vault", ["vault:read"]); // owner = creating admin (bound)
   const b = createAgent(admin, "other-agent", "vault", ["vault:read"]);
   return { admin, owner, a, b };
 }
@@ -55,14 +55,14 @@ describe("per-agent vault + share-to-agent", () => {
     expect(() => shareToAgent(owner, { agentId: owner.id, ...blob })).toThrow(/Agent not found/);
   });
 
-  it("audit records ids only — no label, ciphertext, or wraps", () => {
+  it("audit records ids only — no label ciphertext, ciphertext, or wraps", () => {
     const { owner, a } = setup();
     const item = shareToAgent(owner, { agentId: a.agent.id, ...blob });
     getAgentVaultItem(a.agent.id, item.id);
     const auditBlob = JSON.stringify(store.audit);
     expect(auditBlob).toContain("vault.shared_to_agent");
     expect(auditBlob).not.toContain(blob.ciphertext);
-    expect(auditBlob).not.toContain(blob.label);
+    expect(auditBlob).not.toContain(blob.labelCiphertext);
     expect(auditBlob).not.toContain(blob.wrappedKeyForAgent);
   });
 
@@ -77,6 +77,31 @@ describe("per-agent vault + share-to-agent", () => {
     expect(() => runTool(kbCtx, "vault_get", { itemId: item.id })).toThrow(/outside your scope/);
     unshareFromAgent(owner.id, item.id);
     expect(() => getAgentVaultItem(a.agent.id, item.id)).toThrow(/not found/);
+  });
+});
+
+describe("agent owner binding + item cap (review M1/M2)", () => {
+  it("creating admin is recorded; non-owner non-admin cannot share (404), admin can", () => {
+    const { admin, owner, a } = setup();
+    expect(a.agent.createdById).toBe(owner.id);
+    const stranger = register("stranger@example.com", "long-password-9").user;
+    expect(() => shareToAgent(stranger, { agentId: a.agent.id, ...blob })).toThrow(/Agent not found/);
+    expect(shareToAgent(admin, { agentId: a.agent.id, ...blob }).agentId).toBe(a.agent.id);
+    expect(shareToAgent(owner, { agentId: a.agent.id, ...blob }).agentId).toBe(a.agent.id);
+  });
+  it("per-agent item cap is enforced", async () => {
+    const { MAX_AGENT_VAULT_ITEMS } = await import("@/lib/server/agentVault");
+    const { owner, a } = setup();
+    for (let i = 0; i < MAX_AGENT_VAULT_ITEMS; i++)
+      shareToAgent(owner, { agentId: a.agent.id, ...blob });
+    expect(() => shareToAgent(owner, { agentId: a.agent.id, ...blob })).toThrow(/full/);
+  });
+  it("label is ciphertext-only: list/get return labelCiphertext, no plaintext field", () => {
+    const { owner, a } = setup();
+    const item = shareToAgent(owner, { agentId: a.agent.id, ...blob });
+    expect(item.labelCiphertext).toBe(blob.labelCiphertext);
+    expect(JSON.stringify(listAgentVault(a.agent.id))).not.toContain("shared note");
+    expect(getAgentVaultItem(a.agent.id, item.id).labelCiphertext).toBe(blob.labelCiphertext);
   });
 });
 
@@ -101,7 +126,7 @@ describe("vault share API route", () => {
   it("owner shares + recovers via HTTP; anonymous and other users cannot", async () => {
     const { POST, GET } = await import("@/app/api/vault/share/route");
     const { sessionCookie } = await import("@/lib/server/auth");
-    const { user: admin } = register("route-admin@example.com", "long-password-1");
+    const adminReg = register("route-admin@example.com", "long-password-1"); const { user: admin } = adminReg;
     const owner = register("route-owner@example.com", "long-password-2");
     const other = register("route-other@example.com", "long-password-3");
     const agent = createAgent(admin, "route-agent", "vault", ["vault:read"]);
@@ -111,12 +136,13 @@ describe("vault share API route", () => {
       body: JSON.stringify({ agentId: agent.agent.id, ...blob }),
     }));
     expect((await post()).status).toBe(401);
-    const created = await post(cookie(owner.sessionToken));
+    expect((await post(cookie(owner.sessionToken))).status).toBe(404); // non-owner binding
+    const created = await post(cookie(adminReg.sessionToken));
     expect(created.status).toBe(200);
     const { id } = await created.json();
     const get = (c: string) => GET(new Request(
       `https://app.example.org/api/vault/share?itemId=${id}`, { headers: { cookie: c } }));
-    const recovery = await get(cookie(owner.sessionToken));
+    const recovery = await get(cookie(adminReg.sessionToken));
     expect(recovery.status).toBe(200);
     expect((await recovery.json()).wrappedKeyForOwnerRecovery).toBe(blob.wrappedKeyForOwnerRecovery);
     expect((await get(cookie(other.sessionToken))).status).toBe(404);
