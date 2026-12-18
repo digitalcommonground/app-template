@@ -96,3 +96,29 @@ describe("agent token expiry", () => {
     expect(() => createAgent(admin, "x", "kb", [], { ttlDays: 10_000 })).toThrow(/ttlDays/);
   });
 });
+
+describe("vault share API route", () => {
+  it("owner shares + recovers via HTTP; anonymous and other users cannot", async () => {
+    const { POST, GET } = await import("@/app/api/vault/share/route");
+    const { sessionCookie } = await import("@/lib/server/auth");
+    const { user: admin } = register("route-admin@example.com", "long-password-1");
+    const owner = register("route-owner@example.com", "long-password-2");
+    const other = register("route-other@example.com", "long-password-3");
+    const agent = createAgent(admin, "route-agent", "vault", ["vault:read"]);
+    const cookie = (t: string) => sessionCookie(t, false).split(";")[0];
+    const post = (c?: string) => POST(new Request("https://app.example.org/api/vault/share", {
+      method: "POST", headers: { "content-type": "application/json", ...(c ? { cookie: c } : {}) },
+      body: JSON.stringify({ agentId: agent.agent.id, ...blob }),
+    }));
+    expect((await post()).status).toBe(401);
+    const created = await post(cookie(owner.sessionToken));
+    expect(created.status).toBe(200);
+    const { id } = await created.json();
+    const get = (c: string) => GET(new Request(
+      `https://app.example.org/api/vault/share?itemId=${id}`, { headers: { cookie: c } }));
+    const recovery = await get(cookie(owner.sessionToken));
+    expect(recovery.status).toBe(200);
+    expect((await recovery.json()).wrappedKeyForOwnerRecovery).toBe(blob.wrappedKeyForOwnerRecovery);
+    expect((await get(cookie(other.sessionToken))).status).toBe(404);
+  });
+});

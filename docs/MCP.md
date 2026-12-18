@@ -78,7 +78,8 @@ open the human vault. Share explicitly, per item:
    (ciphertext + nonce + agent wrap) and decrypts client-side. The
    owner recovery wrap is **never** returned to the agent.
 4. Unshare (`DELETE /api/vault/share`) or revoke/expire the token to
-   cut access. The owner can always recover via their recovery wrap,
+   cut access. The owner can always recover via their recovery wrap
+   (`GET /api/vault/share?itemId=…`, owner session only),
    even if the agent identity is lost.
 
 Guarantees, enforced and tested (`tests/agent-vault.test.ts`): the
