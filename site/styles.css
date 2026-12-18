@@ -23,3 +23,9 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em}
 pre{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1rem;overflow-x:auto}
 .checklist li{margin:.35rem 0}
 footer{text-align:center;color:var(--muted);padding:2rem 1rem;border-top:1px solid var(--line)}
+.tablist{display:flex;flex-wrap:wrap;gap:.4rem;border-bottom:2px solid var(--line);margin-bottom:1rem}
+.tablist [role=tab]{font:inherit;font-weight:650;color:var(--muted);background:transparent;border:2px solid transparent;border-bottom:none;border-radius:10px 10px 0 0;padding:.55rem 1rem;cursor:pointer;min-height:44px}
+.tablist [role=tab][aria-selected=true]{color:var(--fg);background:var(--card);border-color:var(--line);box-shadow:inset 0 -2px 0 var(--card)}
+.tablist [role=tab]:focus-visible,[role=tabpanel]:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+[role=tabpanel][hidden]{display:none}
+[role=tabpanel] h3{margin-top:.2rem}

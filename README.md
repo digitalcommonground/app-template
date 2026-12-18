@@ -43,6 +43,11 @@ npm run build
 | Area | Where |
 | --- | --- |
 | Process: design notes, rebase flow, review, smoke tests | `docs/SDLC.md` |
+| Agent operating manual (never-do list, stop conditions, handoff) | `AGENTS.md` |
+| Lessons: agentic AI, mapped to code + tests | `docs/AGENTIC-AI.md` |
+| Lessons: cryptography for novices (passkey vs passphrase, zero-knowledge, wrapping) | `docs/CRYPTOGRAPHY.md` |
+| User guide (scope/refusals, privacy, models, approvals) | `docs/USER-GUIDE.md`, `GET /api/docs/user` (signed-in) |
+| Agent discovery (no secrets; tools still need a scoped token) | `GET /llms.txt`, `GET /.well-known/mcp.json` |
 | AI governance constitution + enforcement map | `docs/AI_GOVERNANCE.md` |
 | Vercel + Neon deploy, domains, passkey RP notes | `docs/DEPLOY.md` |
 | Architecture + feature map | `docs/ARCHITECTURE.md` |
@@ -101,6 +106,12 @@ chat, KB citations, tools, MCP — runnable and testable offline.
 2. Replace the in-memory store with Neon Postgres (docs/DEPLOY.md §1).
 3. Trim features you don't need; keep the governance pipeline.
 4. Follow `docs/SDLC.md` from the first PR.
+
+The static page in `site/` carries a Lessons section (Agentic AI /
+Cryptography / For users / For agents tabs) summarising the docs
+above. Admin documentation stays admin-only and server-enforced
+(`GET /api/admin/docs`); user docs are for signed-in users; agent docs
+are readable via the repo and discovery endpoints.
 
 No secrets or personal data belong in this repo — placeholders in
 `.env.example` only.

@@ -13,7 +13,7 @@
   <span class="brand">Digital Common Ground</span>
   <nav aria-label="Sections">
     <a href="#includes">Includes</a>
-    <a href="#agentic">Agentic AI</a>
+    <a href="#lessons">Lessons</a>
     <a href="#use">Use it</a>
     <a href="#architecture">Architecture</a>
     <a href="#checklist">Checklist</a>
@@ -49,22 +49,88 @@
     </div>
   </section>
 
-  <section id="agentic">
-    <h2>Agentic AI lessons, built in</h2>
-    <p><strong>Deterministic code around a probabilistic model.</strong> The
-    model proposes; code decides scope, data, tools, acceptable output, and
-    refusal. Every safety, privacy, and grounding rule has a code
-    enforcement point and a test (<code>docs/AGENTIC-AI.md</code> maps each
-    lesson to both).</p>
-    <ul>
-      <li>BM25 retrieval grounding: top-k labeled blocks, citation allowlist validation, filter-before-rank, threshold refusal with logged misses.</li>
-      <li>Scope allowlist + canned refusals before any model spend.</li>
-      <li>Pre-model guardrails: injection blocks, rate/length caps, PII redaction in code — with honest limits (regex is not NER).</li>
-      <li>Golden-set evals and governance unit tests asserting the deterministic layer.</li>
-      <li>Context engineering: minimal context, distinct memory types (episodic, semantic, procedural, short-term).</li>
-      <li>Lean specialists, model tiering, step/token caps enforced in code.</li>
-      <li>Hand-rolled orchestration — no agent framework. Plain code pipeline stages you can read and test.</li>
-    </ul>
+  <section id="lessons">
+    <h2>Lessons</h2>
+    <p>What this template teaches, in four tabs. Full text lives in the
+    repo docs; this page is the summary. Without JavaScript, all four
+    panels simply stack below.</p>
+    <div class="tabs" data-tabs>
+      <div class="tablist" role="tablist" aria-label="Lessons">
+        <button role="tab" id="tab-agentic" aria-controls="panel-agentic" aria-selected="true">Agentic AI</button>
+        <button role="tab" id="tab-crypto" aria-controls="panel-crypto" aria-selected="false" tabindex="-1">Cryptography</button>
+        <button role="tab" id="tab-users" aria-controls="panel-users" aria-selected="false" tabindex="-1">For users</button>
+        <button role="tab" id="tab-agents" aria-controls="panel-agents" aria-selected="false" tabindex="-1">For agents</button>
+      </div>
+
+      <div role="tabpanel" id="panel-agentic" aria-labelledby="tab-agentic" tabindex="0">
+        <h3>Agentic AI lessons, built in</h3>
+        <p><strong>Deterministic code around a probabilistic model.</strong> The
+        model proposes; code decides scope, data, tools, acceptable output, and
+        refusal. Every safety, privacy, and grounding rule has a code
+        enforcement point and a test.</p>
+        <ul>
+          <li>BM25 retrieval grounding: top-k labeled blocks, citation allowlist validation, filter-before-rank, threshold refusal with logged misses.</li>
+          <li>Scope allowlist + canned refusals before any model spend.</li>
+          <li>Pre-model guardrails: injection blocks, rate/length caps, PII redaction in code — with honest limits (regex is not NER).</li>
+          <li>Golden-set evals and governance unit tests asserting the deterministic layer.</li>
+          <li>Context engineering: minimal context, distinct memory types (episodic, semantic, procedural, short-term).</li>
+          <li>Lean specialists, model tiering, step/token caps enforced in code.</li>
+          <li>Hand-rolled orchestration — no agent framework. Plain code pipeline stages you can read and test.</li>
+        </ul>
+        <p>Full map of lesson → code → test:
+        <a href="https://github.com/digitalcommonground/app-template/blob/main/docs/AGENTIC-AI.md">docs/AGENTIC-AI.md</a></p>
+      </div>
+
+      <div role="tabpanel" id="panel-crypto" aria-labelledby="tab-crypto" tabindex="0">
+        <h3>Cryptography for novices</h3>
+        <p><strong>A passkey proves who you are; a master passphrase produces
+        the key that decrypts your data.</strong> Different jobs. A passkey
+        signs a one-time challenge — the private key never leaves your
+        device, so by itself it gives your browser no secret to decrypt a
+        vault with. A passphrase is run through a slow key-derivation
+        function (scrypt/Argon2, unique salt) to manufacture a key — but
+        anyone who learns it can decrypt, and it can be phished. Good vault
+        design uses both.</p>
+        <ul>
+          <li><strong>Zero-knowledge:</strong> the server stores ciphertext only; it cannot read the vault — and cannot recover it either. Forgot passphrase = recovery key or gone.</li>
+          <li><strong>Hashing ≠ encryption ≠ signing:</strong> fingerprint to check, scramble to read back, signature to prove origin.</li>
+          <li><strong>AES-GCM</strong> authenticated encryption; fresh random nonce per encryption, never reused with the same key.</li>
+          <li><strong>Key wrapping:</strong> a random vault key encrypts items; the passphrase-derived key wraps the vault key — change passphrase or share an org key per member without re-encrypting everything. WebAuthn PRF can add passkey unlock, with support/recovery trade-offs.</li>
+          <li><strong>TLS</strong> protects data in transit, <strong>at-rest</strong> encryption protects stored disks, <strong>zero-knowledge</strong> keeps keys off the server entirely — say which you provide.</li>
+          <li>Novice traps: rolling your own crypto, plaintext in logs, weak/reused passphrase, fast hashes for passwords, reused nonces, overclaiming.</li>
+        </ul>
+        <p>Honest status: this template implements passkeys, scrypt password
+        hashing, and hashed tokens; the vault pattern is documented, not yet
+        shipped. Full guide with analogies:
+        <a href="https://github.com/digitalcommonground/app-template/blob/main/docs/CRYPTOGRAPHY.md">docs/CRYPTOGRAPHY.md</a></p>
+      </div>
+
+      <div role="tabpanel" id="panel-users" aria-labelledby="tab-users" tabindex="0">
+        <h3>For users</h3>
+        <ul>
+          <li><strong>Can:</strong> answer in-scope questions grounded in the knowledge base, with citations you can check; use small gated tools.</li>
+          <li><strong>Refuses, on purpose:</strong> out-of-scope (canned refusal, before any model spend), no good source (threshold refusal instead of improvising), injection/over-limit inputs.</li>
+          <li><strong>Privacy:</strong> local models keep data on your machine; cloud models receive the redacted prompt + retrieved passages, never your profile fields. Redaction is regex, not a human reader — don't paste secrets.</li>
+          <li><strong>Models:</strong> every answer is badged (model, source, local/cloud, free/paid). Free-only hides paid <em>and</em> unknown-priced models. Start free/local, escalate when quality needs it.</li>
+          <li><strong>Review:</strong> check citations; destructive actions pause for your approval — approving is your signature.</li>
+        </ul>
+        <p>Full guide (also served to signed-in users at <code>/api/docs/user</code>):
+        <a href="https://github.com/digitalcommonground/app-template/blob/main/docs/USER-GUIDE.md">docs/USER-GUIDE.md</a></p>
+      </div>
+
+      <div role="tabpanel" id="panel-agents" aria-labelledby="tab-agents" tabindex="0">
+        <h3>For agents</h3>
+        <ul>
+          <li><strong>Operating manual:</strong> <code>AGENTS.md</code> — design note, branch/rebase, small conventional commits, full gate, independent review, merge only when told; never-do list (secrets, spending, deleting, weakening auth), stop conditions, handoff format.</li>
+          <li><strong>Governance:</strong> constitution in <code>docs/AI_GOVERNANCE.md</code>, machine-readable policy in <code>governance/policy.json</code>.</li>
+          <li><strong>Discovery:</strong> running apps serve <code>/llms.txt</code> and <code>/.well-known/mcp.json</code> (endpoint, auth, tool schemas — generated from code, no secrets).</li>
+          <li><strong>MCP:</strong> <code>POST /mcp</code>, scoped revocable Bearer tokens hashed at rest, per-agent namespace, least-privilege tools, human approval for destructive calls, every call audit-logged.</li>
+          <li><strong>Visibility:</strong> admin docs admin-only (server-enforced), user docs for signed-in users, agent docs via repo/discovery.</li>
+        </ul>
+        <p>Start here:
+        <a href="https://github.com/digitalcommonground/app-template/blob/main/AGENTS.md">AGENTS.md</a></p>
+      </div>
+    </div>
   </section>
 
   <section id="use">
