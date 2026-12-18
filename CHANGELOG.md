@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Review mediums fixed: agent identities record their creating admin
+  and only that owner/admin may share into the agent vault (100-item
+  cap); vault labels are client-encrypted (`labelCiphertext`, never
+  plaintext); timeout/rate/cap env config is validated and clamped so
+  bad values cannot disable bounds; voice recognition restarts are
+  budgeted (5) with exponential backoff and hold-to-talk never
+  restarts.
+
 - Lessons sync from llm-chat/passwords work: per-agent encrypted
   vaults with mandatory owner recovery wrap + share-to-agent pattern
   (`agentVault.ts`, `vault_list`/`vault_get`, `POST /api/vault/share`),

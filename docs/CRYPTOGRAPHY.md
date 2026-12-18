@@ -252,8 +252,11 @@ passwords app's agent access), implemented as a seam in
   vault**, and no agent tool can reach human-vault items.
 - **Share explicitly, per item.** The owner encrypts client-side with
   a fresh item key (§5), wraps that key **for the agent**, and wraps
-  it again **for owner recovery**. Only ciphertext, nonce, and the
-  two wraps reach the server (`POST /api/vault/share`). The recovery
+  it again **for owner recovery**. The label is encrypted with the
+  item key as well (`labelCiphertext`) — a plaintext label would leak
+  what the secret is for. Only ciphertext, nonce, and the two wraps
+  reach the server (`POST /api/vault/share`), and only the creating
+  admin (or another admin) may share into that agent's vault. The recovery
   wrap is mandatory — sharing must never strand the owner if the
   agent identity or token is lost, revoked, or expires.
 - **Agent reads narrowly.** `vault_list` returns metadata only;

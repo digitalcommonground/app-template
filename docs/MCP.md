@@ -72,8 +72,13 @@ open the human vault. Share explicitly, per item:
    `vault:read` only.
 2. Client-side, encrypt the item with a fresh item key (AES-GCM,
    fresh nonce). Wrap the item key **for the agent** and wrap it
-   again **for owner recovery**. Upload only ciphertext + nonce +
-   both wraps (`POST /api/vault/share`, signed-in owner).
+   again **for owner recovery**. Encrypt the label with the item key
+   too (`labelCiphertext` — never a plaintext label; the server must
+   not learn what the item is called). Upload only ciphertext +
+   nonce + both wraps (`POST /api/vault/share`). Only the admin who
+   created the agent (or another admin) may share into its vault —
+   the creating admin is recorded on the identity — and each agent
+   vault is capped at 100 items.
 3. The agent calls `vault_list` (metadata only) and `vault_get`
    (ciphertext + nonce + agent wrap) and decrypts client-side. The
    owner recovery wrap is **never** returned to the agent.
