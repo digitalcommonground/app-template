@@ -10,6 +10,11 @@ export const config = {
   modelAllowlist: (process.env.AI_MODEL_ALLOWLIST ?? "")
     .split(",").map((s) => s.trim()).filter(Boolean),
   rateLimitPerMinute: Number(process.env.AI_RATE_LIMIT_PER_MINUTE ?? 30),
+  // Bounded waits (docs/AGENTIC-AI.md, models-hang lesson): catalog/DB
+  // reads fail fast so the picker can error + offer Retry; provider
+  // completions get a longer but still finite deadline.
+  modelsTimeoutMs: Number(process.env.MODELS_TIMEOUT_MS ?? 5_000),
+  providerTimeoutMs: Number(process.env.PROVIDER_TIMEOUT_MS ?? 60_000),
   dailyTokenCap: Number(process.env.AI_DAILY_TOKEN_CAP ?? 200_000),
   dockerModelRunnerUrl:
     process.env.DOCKER_MODEL_RUNNER_URL ?? "http://localhost:12434/engines/v1",

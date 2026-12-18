@@ -12,6 +12,9 @@ interface ChatResult {
 export default function Home() {
   const [user, setUser] = useState<{ email: string; role: string } | null>(null);
   const [models, setModels] = useState<Model[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(true);
+  const [modelsError, setModelsError] = useState("");
+  const [modelsReload, setModelsReload] = useState(0);
   const [source, setSource] = useState("");
   const [freeOnly, setFreeOnly] = useState(false);
   const [modelId, setModelId] = useState("mock/echo");
@@ -25,13 +28,27 @@ export default function Home() {
   useEffect(() => {
     fetch("/api/auth/me").then(async (r) => { if (r.ok) setUser((await r.json()).user); }).catch(() => {});
   }, []);
+  // Models-hang lesson: bound the client wait too, and surface failure
+  // as an error with Retry — never an endless empty picker.
   useEffect(() => {
     if (!user) return;
     const q = new URLSearchParams();
     if (source) q.set("source", source);
     if (freeOnly) q.set("freeOnly", "true");
-    fetch(`/api/models?${q}`).then(async (r) => { if (r.ok) setModels((await r.json()).models); }).catch(() => {});
-  }, [user, source, freeOnly]);
+    let cancelled = false;
+    fetch(`/api/models?${q}`, { signal: AbortSignal.timeout(8_000) })
+      .then(async (r) => {
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.error ?? `Model list failed (${r.status})`);
+        if (!cancelled) { setModels(data.models ?? []); setModelsError(""); }
+      })
+      .catch((e) => { if (!cancelled) setModelsError(e instanceof Error ? e.message : "Model list failed"); })
+      .finally(() => { if (!cancelled) setModelsLoading(false); });
+    return () => { cancelled = true; };
+  }, [user, source, freeOnly, modelsReload]);
+  const retryModels = () => {
+    setModelsLoading(true); setModelsError(""); setModelsReload((n) => n + 1);
+  };
 
   async function ask(e: React.FormEvent) {
     e.preventDefault(); setError("");
@@ -69,7 +86,7 @@ export default function Home() {
         <div className="row">
           <div>
             <label htmlFor="source">Model source</label>
-            <select id="source" value={source} onChange={(e) => setSource(e.target.value)}>
+            <select id="source" value={source} onChange={(e) => { setModelsLoading(true); setSource(e.target.value); }}>
               <option value="">All sources</option>
               {["mock", "docker-model-runner", "local", "openrouter", "openai", "anthropic"].map((s) =>
                 <option key={s} value={s}>{s}</option>)}
@@ -77,12 +94,20 @@ export default function Home() {
           </div>
           <div>
             <label htmlFor="model">Model</label>
-            <select id="model" value={modelId} onChange={(e) => setModelId(e.target.value)}>
+            <select id="model" value={modelId} disabled={modelsLoading || !!modelsError}
+              onChange={(e) => setModelId(e.target.value)}>
+              {modelsLoading && <option value={modelId}>Loading models…</option>}
               {models.map((m) => <option key={m.id} value={m.id}>{m.badge.label}</option>)}
             </select>
+            {modelsError && (
+              <p className="error" role="alert">
+                Couldn&apos;t load models: {modelsError}{" "}
+                <button type="button" onClick={retryModels}>Retry</button>
+              </p>
+            )}
           </div>
         </div>
-        <label className="checkbox"><input type="checkbox" checked={freeOnly} onChange={(e) => setFreeOnly(e.target.checked)} /> Free only (unknown-priced models hidden)</label>
+        <label className="checkbox"><input type="checkbox" checked={freeOnly} onChange={(e) => { setModelsLoading(true); setFreeOnly(e.target.checked); }} /> Free only (unknown-priced models hidden)</label>
         <label className="checkbox"><input type="checkbox" checked={useKb} onChange={(e) => setUseKb(e.target.checked)} /> Ground answers in my knowledge base</label>
         <label htmlFor="message">Question</label>
         <textarea id="message" rows={3} value={message} onChange={(e) => setMessage(e.target.value)} />

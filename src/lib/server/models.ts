@@ -5,6 +5,7 @@
  */
 import { config } from "./config";
 import { HttpError } from "./http";
+import { isAbortError, TimeoutError } from "./timeouts";
 
 export type Locality = "local" | "cloud";
 export interface ModelInfo {
@@ -72,7 +73,10 @@ export function modelBadge(m: ModelInfo) {
 
 export interface ChatMessage { role: "system" | "user" | "assistant"; content: string }
 /** Provider abstraction: mock offline; OpenAI-compatible HTTP otherwise. */
-export async function complete(model: ModelInfo, messages: ChatMessage[]): Promise<string> {
+export async function complete(
+  model: ModelInfo, messages: ChatMessage[],
+  timeoutMs: number = config.providerTimeoutMs,
+): Promise<string> {
   if (model.source === "mock") {
     const last = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
     const cited = [...messages.map((m) => m.content).join("\n").matchAll(/<retrieved source="([^"]+)"/g)].map((x) => x[1]);
@@ -80,13 +84,19 @@ export async function complete(model: ModelInfo, messages: ChatMessage[]): Promi
   }
   if (!model.baseUrl) throw new HttpError(501, `Provider ${model.source} needs an adapter; see models.ts`, "provider_unimplemented");
   const key = model.requiresKey ? config.keys[model.requiresKey] : undefined;
-  const res = await fetch(`${model.baseUrl.replace(/\/$/, "")}/chat/completions`, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) },
-    body: JSON.stringify({ model: model.id, messages }),
-    signal: AbortSignal.timeout(60_000),
-  });
-  if (!res.ok) throw new HttpError(502, `Provider ${model.source} returned ${res.status}`, "provider_error");
-  const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-  return data.choices?.[0]?.message?.content ?? "";
+  try {
+    const res = await fetch(`${model.baseUrl.replace(/\/$/, "")}/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) },
+      body: JSON.stringify({ model: model.id, messages }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) throw new HttpError(502, `Provider ${model.source} returned ${res.status}`, "provider_error");
+    const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+    return data.choices?.[0]?.message?.content ?? "";
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    if (isAbortError(e)) throw new TimeoutError(`Provider ${model.source}`, timeoutMs);
+    throw new HttpError(502, `Provider ${model.source} unreachable`, "provider_error");
+  }
 }

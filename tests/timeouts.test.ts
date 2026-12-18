@@ -1,0 +1,45 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { complete, type ModelInfo } from "@/lib/server/models";
+import { isAbortError, TimeoutError, withTimeout } from "@/lib/server/timeouts";
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("bounded waits (models-hang lesson)", () => {
+  it("withTimeout resolves fast work and rejects slow work with 504", async () => {
+    await expect(withTimeout("Catalog", 1_000, async () => 42)).resolves.toBe(42);
+    const slow = withTimeout("Catalog", 10, () => new Promise((r) => setTimeout(r, 200)));
+    await expect(slow).rejects.toBeInstanceOf(TimeoutError);
+    await expect(withTimeout("Catalog", 10, () => new Promise((r) => setTimeout(r, 200))))
+      .rejects.toMatchObject({ status: 504, code: "timeout" });
+  });
+
+  it("provider completion times out as a typed 504, not a hang", async () => {
+    vi.stubGlobal("fetch", (_url: string, init: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () =>
+          reject(Object.assign(new Error("aborted"), { name: "TimeoutError" })));
+      }));
+    const model: ModelInfo = {
+      id: "local/default", name: "Local", source: "local", locality: "local",
+      pricePerMTokens: 0, tier: "specialist", baseUrl: "http://localhost:11434/v1",
+    };
+    await expect(complete(model, [{ role: "user", content: "hi" }], 10))
+      .rejects.toMatchObject({ status: 504, code: "timeout" });
+  });
+
+  it("provider HTTP failure stays a 502 provider_error", async () => {
+    vi.stubGlobal("fetch", async () => new Response("nope", { status: 503 }));
+    const model: ModelInfo = {
+      id: "local/default", name: "Local", source: "local", locality: "local",
+      pricePerMTokens: 0, tier: "specialist", baseUrl: "http://localhost:11434/v1",
+    };
+    await expect(complete(model, [{ role: "user", content: "hi" }], 1_000))
+      .rejects.toMatchObject({ status: 502, code: "provider_error" });
+  });
+
+  it("isAbortError recognises abort/timeout rejections only", () => {
+    expect(isAbortError(Object.assign(new Error("x"), { name: "AbortError" }))).toBe(true);
+    expect(isAbortError(new Error("x"))).toBe(false);
+    expect(isAbortError("x")).toBe(false);
+  });
+});
