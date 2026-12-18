@@ -63,10 +63,22 @@ describe("hands-free voice state machine", () => {
     const gated: VoiceState = {
       ...initialVoiceState(), mode: "handsFree", phase: "listening", wakePhraseEnabled: true,
     };
-    expect(voiceTransition(gated, { type: "transcript", text: "just ask" }).effects).toEqual([]);
+    expect(voiceTransition(gated, { type: "transcript", text: "just ask" }).effects)
+      .toEqual([{ type: "startRecognition" }]); // ignored, but mic restarts
     expect(voiceTransition(gated, { type: "transcript", text: "Hey assistant, just ask" }).effects)
       .toContainEqual({ type: "submit", text: "just ask" });
-    expect(voiceTransition(gated, { type: "transcript", text: "hey assistant" }).effects).toEqual([]);
+    expect(voiceTransition(gated, { type: "transcript", text: "hey assistant" }).effects)
+      .toEqual([{ type: "startRecognition" }]);
+  });
+
+  it("recognition ending restarts hands-free listening, ends hold, no-ops when off", () => {
+    const hf = run(initialVoiceState(), { type: "tap", now: 0 }, { type: "recognitionEnded" });
+    expect(hf.state).toMatchObject({ mode: "handsFree", phase: "listening" });
+    expect(hf.effects).toEqual(["startRecognition", "startRecognition"]);
+    const hold = run(initialVoiceState(), { type: "holdStart", now: 0 }, { type: "recognitionEnded" });
+    expect(hold.state.mode).toBe("off");
+    const offState = voiceTransition(initialVoiceState(), { type: "recognitionEnded" });
+    expect(offState.effects).toEqual([]);
   });
 
   it("transcripts outside listening are ignored; 30-minute cap applies", () => {

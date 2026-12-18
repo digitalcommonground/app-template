@@ -13,6 +13,7 @@ interface Recognition {
   continuous: boolean; interimResults: boolean; lang: string;
   onresult: ((e: RecognitionResultEvent) => void) | null;
   onerror: (() => void) | null;
+  onend: (() => void) | null;
   start: () => void; stop: () => void;
 }
 type RecognitionCtor = new () => Recognition;
@@ -107,6 +108,10 @@ export default function Home() {
           if (last?.isFinal) transitionVoice({ type: "transcript", text: last[0]?.transcript ?? "" });
         };
         rec.onerror = () => transitionVoice({ type: "error" });
+        // Guard: a stale recognition ending must not restart a newer one.
+        rec.onend = () => {
+          if (recognitionRef.current === rec) transitionVoice({ type: "recognitionEnded" });
+        };
         recognitionRef.current = rec;
         try { rec.start(); } catch { transitionVoice({ type: "error" }); }
       } else if (fx.type === "stopRecognition") {

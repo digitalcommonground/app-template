@@ -39,6 +39,7 @@ export type VoiceEvent =
   | { type: "transcript"; text: string }
   | { type: "answer"; text: string }
   | { type: "speechDone" }
+  | { type: "recognitionEnded" }
   | { type: "interrupt" }
   | { type: "hide" }
   | { type: "timeout" }
@@ -80,10 +81,14 @@ export function voiceTransition(
       let text = e.text.trim();
       if (s.wakePhraseEnabled) {
         const phrase = s.wakePhrase.trim().toLowerCase();
-        if (!text.toLowerCase().startsWith(phrase)) return { state: s, effects: [] };
+        // Ignored utterance: recognition already ended (one-shot), so
+        // restart it — otherwise the UI says "Listening" with no mic.
+        // Restarting on a final transcript is not a tight loop.
+        if (!text.toLowerCase().startsWith(phrase))
+          return { state: s, effects: [{ type: "startRecognition" }] };
         text = text.slice(phrase.length).replace(/^[\s,.:;!?-]+/, "").trim();
       }
-      if (!text) return { state: s, effects: [] };
+      if (!text) return { state: s, effects: [{ type: "startRecognition" }] };
       return {
         state: { ...s, phase: "thinking" },
         effects: [{ type: "stopRecognition" }, { type: "submit", text }],
@@ -96,6 +101,13 @@ export function voiceTransition(
       if (s.phase !== "speaking") return { state: s, effects: [] };
       if (s.mode === "handsFree")
         return { state: { ...s, phase: "listening" }, effects: [{ type: "startRecognition" }] };
+      return { state: off(s), effects: [] };
+    case "recognitionEnded":
+      // Browser ended recognition (silence timeout). Hands-free keeps
+      // listening; hold-to-talk ends. After an error the mode is
+      // already off, so this is a no-op and cannot loop.
+      if (s.phase !== "listening") return { state: s, effects: [] };
+      if (s.mode === "handsFree") return { state: s, effects: [{ type: "startRecognition" }] };
       return { state: off(s), effects: [] };
     case "interrupt":
       if (s.phase !== "speaking" && s.phase !== "thinking") return { state: s, effects: [] };
