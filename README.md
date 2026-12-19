@@ -48,6 +48,7 @@ npm run build
 | Lessons: cryptography for novices (passkey vs passphrase, zero-knowledge, wrapping) | `docs/CRYPTOGRAPHY.md` |
 | User guide (scope/refusals, privacy, models, approvals) | `docs/USER-GUIDE.md`, `GET /api/docs/user` (signed-in) |
 | MCP operator guide (identities, scopes, expiry/rotation, approvals, agent vault) | `docs/MCP.md` |
+| Scoped invites pattern (share one page, not the account; design, not yet shipped) | `docs/SCOPED-INVITES.md` |
 | Agent discovery (no secrets; tools still need a scoped token) | `GET /llms.txt`, `GET /.well-known/mcp.json` |
 | AI governance constitution + enforcement map | `docs/AI_GOVERNANCE.md` |
 | Vercel + Neon deploy, domains, passkey RP notes | `docs/DEPLOY.md` |
