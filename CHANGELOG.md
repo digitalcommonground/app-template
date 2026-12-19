@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Scoped-invites pattern documented (`docs/SCOPED-INVITES.md`):
+  invite a person to one private page only — single-use high-entropy
+  invite stored hashed and shown once, one fixed scope enforced
+  server-side on every route (deny-by-default for new routes),
+  mandatory expiry, instant revoke of invite and of granted access,
+  uniform redemption errors + rate limits, audit without secrets,
+  threat model and the isolation tests that prove it. Design only,
+  not shipped code; Lessons tabs (For users / For agents), README,
+  and AGENTS.md point at it.
+
 - Review mediums fixed: agent identities record their creating admin
   and only that owner/admin may share into the agent vault (100-item
   cap); vault labels are client-encrypted (`labelCiphertext`, never

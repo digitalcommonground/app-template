@@ -16,6 +16,7 @@ same PR.
 | `docs/AGENTIC-AI.md` | Lessons, each mapped to code + test |
 | `docs/CRYPTOGRAPHY.md` | Crypto for novices; what is / is not implemented |
 | `docs/MCP.md` | Agent-operator guide: identities, scopes, expiry/rotation, approvals, agent vault |
+| `docs/SCOPED-INVITES.md` | Scoped-invite pattern for humans (single-use hashed invites, server-enforced scope, expiry/revoke/audit); design, not yet shipped |
 | `docs/USER-GUIDE.md` | What users are told — keep code and guide in agreement |
 | `docs/ARCHITECTURE.md`, `docs/DEPLOY.md` | Structure, deploy/env/domain rules |
 

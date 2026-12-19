@@ -122,6 +122,7 @@
           <li><strong>Voice:</strong> hands-free tap loop, hold-to-talk, Interrupt to barge in; wake phrase off by default; stops when the page hides or after 30 minutes.</li>
           <li><strong>When loading fails:</strong> the model picker errors with a Retry button instead of spinning forever.</li>
           <li><strong>Sharing with an agent:</strong> one encrypted item to one agent, never your password or whole vault; you keep a recovery copy and can unshare.</li>
+          <li><strong>Scoped invites:</strong> invite a person to one private page only — single-use hashed invite, expiry, server-enforced scope, instant revoke (<a href="https://github.com/digitalcommonground/app-template/blob/main/docs/SCOPED-INVITES.md">docs/SCOPED-INVITES.md</a>; pattern documented, not yet shipped).</li>
         </ul>
         <p>Full guide (also served to signed-in users at <code>/api/docs/user</code>):
         <a href="https://github.com/digitalcommonground/app-template/blob/main/docs/USER-GUIDE.md">docs/USER-GUIDE.md</a></p>
@@ -137,6 +138,7 @@
           <li><strong>Agent vault:</strong> secrets only via share-to-agent (per-agent encrypted namespace, owner recovery wrap, human vault unreachable) — never human credentials.</li>
           <li><strong>CI hygiene:</strong> deploy workflows manual-only until proven; dependency-review is unsupported on private repos without paid GitHub Advanced Security — skip it there, keep secret scanning, no false-alarm red CI.</li>
           <li><strong>Visibility:</strong> admin docs admin-only (server-enforced), user docs for signed-in users, agent docs via repo/discovery.</li>
+          <li><strong>Scoped invites (humans):</strong> same discipline as agent tokens — single-use, hashed at rest, shown once, one narrow scope, expiry, revoke, audit; scope checked server-side on every route, deny-by-default for new routes. Pattern in <a href="https://github.com/digitalcommonground/app-template/blob/main/docs/SCOPED-INVITES.md">docs/SCOPED-INVITES.md</a>.</li>
         </ul>
         <p>Start here:
         <a href="https://github.com/digitalcommonground/app-template/blob/main/AGENTS.md">AGENTS.md</a></p>
