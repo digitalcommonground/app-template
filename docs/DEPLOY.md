@@ -59,6 +59,12 @@ with Postgres behind the same interface:
      simply disable that source; the app still runs.
    - Governance switches (`AI_FREE_ONLY`, `AI_LOCAL_ONLY`,
      `AI_MODEL_ALLOWLIST`) per `docs/AI_GOVERNANCE.md`.
+   - If `OPENROUTER_API_KEY` is set: apply the OpenRouter guardrails
+     standard (`docs/AI_GOVERNANCE.md`) on the account/key — ZDR on,
+     training off, provisional providers off, moderation
+     prompt-injection block, sensitive-info block/redact, no budget
+     cap unless deliberately set. Expect a narrower model list.
+     Verify the policy is assigned to the key in use and ZDR covers every model group; record the date verified in the deployment notes.
 3. Deploy. Then run the production smoke test from `docs/SDLC.md` §7.
 
 ### Vercel Hobby author rule
@@ -112,7 +118,7 @@ scanning and the test gate, and comment why.
 
 - [ ] Postgres store + migrations replace the in-memory store
 - [ ] Retention policy set and documented; audit-log retention ≥ 30 days
-- [ ] `SESSION_SECRET` set; provider keys scoped and spend-capped
+- [ ] `SESSION_SECRET` set; provider keys scoped; spend cap set if paid models are enabled (no default cap — see OpenRouter guardrails standard)
 - [ ] Governance switches reviewed (`docs/AI_GOVERNANCE.md`)
 - [ ] Canonical domain chosen; passkeys tested there end to end
 - [ ] First admin created, registration policy decided (`ALLOW_SIGNUP`)

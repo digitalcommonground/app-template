@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- OpenRouter guardrails standard added to `docs/AI_GOVERNANCE.md`:
+  ZDR on, training off, provisional providers off, moderation
+  prompt-injection block, sensitive-info block/redact, no budget cap
+  by default (explicit cap required when paid models are enabled). Notes that
+  guardrails narrow the available model list on purpose and that
+  provider fallback must stay inside them. `docs/DEPLOY.md` checklist
+  and `AGENTS.md` point at it; doc test pins the standard.
+
 - Scoped-invites pattern documented (`docs/SCOPED-INVITES.md`):
   invite a person to one private page only — single-use high-entropy
   invite stored hashed and shown once, one fixed scope enforced

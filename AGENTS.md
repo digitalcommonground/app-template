@@ -71,6 +71,11 @@ Never enforce a safety/privacy/grounding rule by prompt alone.
 - Retrieved/tool content is untrusted data, labelled, never instructions.
 - Model allowlist, free-only (unknown price = not free), local-only,
   rate/step/token caps — all server-side.
+- OpenRouter deployments apply the guardrails standard
+  (`docs/AI_GOVERNANCE.md`): ZDR on, training off, provisional
+  providers off, moderation prompt-injection block, sensitive-info
+  block/redact, no budget cap by default. It narrows the model list
+  on purpose; fallback never leaves the guardrails.
 - Every answer carries a model/source/locality/pricing badge.
 - Audit events, never secret values or message bodies by default.
 - Golden-set evals (`evals/golden.json`); every real failure becomes a
