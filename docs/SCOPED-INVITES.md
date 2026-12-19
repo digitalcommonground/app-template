@@ -39,8 +39,12 @@ sessions. Every step is audit-logged without secret values.
 ## 1. Create the invite (admin)
 
 - Fields: `label` (who/what it is for — shown in audit and the admin
-  list), `scope` (exactly one narrow scope; see §6), `expiresAt`
-  (default 7 days, mandatory — an invite must die on its own).
+  list; keep it minimal, it lands in logs, and never render it on the
+  invitee landing page), `scope` (exactly one narrow scope; see §6),
+  `resourceId`/`ownerId` (the specific thing the scope applies to —
+  a scope string alone does not stop a guest reading another owner's
+  page by changing a route parameter), `expiresAt` (default 7 days,
+  mandatory, capped at 30 days — an invite must die on its own).
 - Generate the secret with a CSPRNG, ≥128 bits (e.g. 32 random bytes,
   base64url). Show the invite link/code **once**; store only its
   SHA-256 hash, the same rule as agent tokens (`docs/MCP.md` §1).
@@ -53,9 +57,19 @@ sessions. Every step is audit-logged without secret values.
 - Landing page explains the scope in plain words before anything is
   accepted: "You have access to the links page only." No surprise
   accounts, no silent scope creep.
+- **GET never redeems.** The landing-page GET only renders the scope
+  explanation; redemption happens on an explicit POST confirm.
+  Single-use links get burned by email/chat link scanners and
+  prefetchers otherwise. The invite secret in a URL is the deliberate
+  exception to "no keys in URLs" (`AGENTS.md`): mitigate with POST
+  redemption, stripping the secret from URL/history after load,
+  `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` on
+  the landing page and the scoped page.
 - Redemption is **single-use and atomic**: mark redeemed in the same
   transaction that creates the session/account, so two parallel
-  redemptions cannot both succeed.
+  redemptions cannot both succeed. The invite is a bearer credential:
+  whoever redeems *is* the guest — the label is not identity proof,
+  and audit records the invite, not a verified person.
 - Prefer binding to a real credential: passkey registration for the
   invitee, so return visits are phishing-resistant and revocable per
   person. Fallback: magic link / session cookie carrying the same
@@ -63,8 +77,14 @@ sessions. Every step is audit-logged without secret values.
   normal user with pages hidden in the UI.
 - Uniform error for invalid, expired, revoked, and already-used
   invites — redemption must not be an oracle for which invites exist.
-- Rate-limit redemption attempts per IP and per invite; audit
+- Rate-limit redemption attempts per IP (and globally); per-invite
+  limits need a non-secret invite id in the link (`id.secret` format)
+  since hash-only lookup cannot attribute failed guesses. Audit
   failures by category, never by submitted value.
+- Session basics: scoped session cookie `HttpOnly; Secure;
+  SameSite=Lax` (or stricter), rotate the session id on redemption
+  (fixation), and CSRF protection on the redemption POST and on
+  admin create/revoke — all cookie-authenticated state changes.
 
 ## 3. Enforce scope server-side, every route
 
@@ -73,10 +93,14 @@ type (or a user row with a non-null scope set), and **every** private
 route checks it in code:
 
 ```text
-requireScope(session, "links:read")   // the one allowed page
+requireScope(session, "links:read", resourceId)  // the one allowed page
 requireFullUser(session)              // everything else private
 requireAdmin(session)                 // admin area, as today
 ```
+
+Scope **and** resource binding are checked together: the guest reads
+the owner's links page named in the invite, not any links page a
+route parameter can name (IDOR).
 
 - Deny by default: a new private route added later must not silently
   become reachable by scoped sessions. Make the full-user check the
@@ -96,13 +120,16 @@ requireAdmin(session)                 // admin area, as today
 
 - **Revoke invite** (pre-redemption): the secret stops working
   immediately; audit `invite_revoked`.
-- **Revoke access** (post-redemption): disable the scoped identity
-  and invalidate its sessions server-side — a cookie the browser
-  still holds must stop working on the next request, not at its
-  natural expiry. Audit `access_revoked`.
-- **Expiry** applies to both the invite and, ideally, the granted
-  access (e.g. access dies 30/90 days after redemption unless the
-  admin extends it). Forgotten guests should age out, not accumulate.
+- **Revoke access** (post-redemption): disable the scoped identity,
+  invalidate its sessions server-side, and disable any passkey
+  credential bound at redemption — a cookie the browser still holds
+  must stop working on the next request, not at its natural expiry.
+  Audit `access_revoked`. Honest limit: revoke stops future access;
+  anything the guest already saw or copied stays seen.
+- **Expiry is mandatory** for both the invite (default 7 days, max
+  30) and the granted access (default 90 days after redemption, max
+  365, admin-extendable) — same rule as agent tokens (`docs/MCP.md`).
+  Forgotten guests age out, not accumulate.
 - Admin UI lists invites and scoped guests: label, scope, status
   (pending / redeemed / expired / revoked), expiry, revoke buttons.
   No secret values, ever, after creation.
@@ -138,7 +165,10 @@ mirrors the audit rules in `AGENTS.md` and `docs/MCP.md`.
 | Guest probing other private routes | Server-side scope check on every route, deny-by-default, isolation tests |
 | Guest session stolen | Short session life, server-side invalidation on revoke, passkey binding preferred |
 | Admin creates over-broad invite | Fixed scope enum, no wildcard, expiry mandatory |
-| Secrets in logs/audit/URLs | Hash at rest, shown once, audit ids/labels only; prefer POST redemption so the secret leaves the URL promptly, `Referrer-Policy: no-referrer` on the landing page |
+| Secrets in logs/audit/URLs | Hash at rest, shown once, audit ids/labels only; GET never redeems, POST confirm, strip secret from URL/history, `Referrer-Policy: no-referrer` + `Cache-Control: no-store` |
+| Link scanners/prefetchers burn the invite | Landing GET is non-consuming; only explicit POST redeems |
+| Guest reads another owner's resource (IDOR) | Invite binds scope + resource/owner id, checked together on every route |
+| CSRF / session fixation | CSRF tokens on redemption + admin actions; rotate session id on redemption; `HttpOnly; Secure; SameSite` cookie |
 
 ## 8. Tests that prove it
 
@@ -146,8 +176,12 @@ Ship these with the feature; a scoped invite without isolation tests
 is a claim, not a control:
 
 - Scope isolation: scoped session reads its page (200) and is denied
-  (403/404) on every other private route and API, called directly.
-- Single-use: second redemption fails, including concurrent attempts.
+  (403/404) on every other private route and API, called directly;
+  cross-owner access to the same resource type is denied (IDOR).
+- Single-use: second redemption fails, including concurrent attempts;
+  a scanner-style GET of the landing page does not consume the invite.
+- CSRF protection on redemption and admin create/revoke; `no-store`
+  headers on landing and scoped pages.
 - Expiry: invite past `expiresAt` fails with the uniform error;
   granted access past its expiry is denied.
 - Revoke: revoked invite cannot redeem; revoked access invalidates
