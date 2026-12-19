@@ -54,6 +54,42 @@ grounding rule. Every such rule has a code enforcement point and a test
 | Audit log | Auth events, tool runs, MCP calls, admin actions, and blocked requests are appended to the audit log (`src/lib/server/audit.ts`). No message bodies in audit entries by default. |
 | Secrets | Provider keys come from server env vars only. Keys are never returned by any API, logged, or sent to the browser. |
 
+## OpenRouter guardrails standard
+
+Every deployment that routes through OpenRouter (house key or BYO)
+configures the account/key guardrails below before launch, and
+re-checks them whenever a key is rotated or a new deployment is
+created. These are provider-side settings (OpenRouter dashboard →
+guardrails / privacy), not code — so the deploy checklist in
+`docs/DEPLOY.md` names them, and the operator records the date they
+were verified. They complement, never replace, the code enforcement
+above: provider moderation is a second layer behind our own scope,
+injection, and PII controls.
+
+| Guardrail | Standard | Why |
+| --- | --- | --- |
+| Zero Data Retention (ZDR) | **On** — route only to ZDR endpoints | Prompts/completions are not retained by the upstream provider |
+| Training | **Off** — providers may not train on our requests | Principle 2: no training on user data |
+| Provisional providers | **Off** — only established providers | Provisional upstreams have thinner data-handling track records |
+| Moderation: prompt injection | **Block** | Second layer behind untrusted-content labelling (principle 5) |
+| Moderation: sensitive info | **Block or redact** | Second layer behind pre-model PII redaction; never the only layer |
+| Budget cap | **No default cap** | Free-by-default policy already prevents spend; a cap is an operator choice per deployment, set explicitly if wanted — never silently inherited |
+
+Consequences to expect, not bugs to "fix" by loosening:
+
+- **The model list narrows.** ZDR + no-training + no-provisional
+  filters out many endpoints, including some free ones. A model
+  disappearing from the picker after guardrails are applied is the
+  standard working. Widening the list means a governance amendment
+  (below), not a dashboard toggle.
+- **Some requests will be blocked upstream** by moderation that our
+  own checks passed. Surface that as a clear refusal (structured
+  error, audit entry), never a silent retry on a less-guarded route.
+- **Fallback stays inside the guardrails.** Provider-failure fallback
+  (e.g. on 400/429) may only move to another model/endpoint that
+  satisfies the same guardrails and pricing policy — never to a paid
+  or non-ZDR route to make an error go away.
+
 ## Data handling
 
 - **Local models:** prompts never leave the machine running the model
