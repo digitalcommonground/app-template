@@ -1,16 +1,16 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// The OpenRouter deployments apply the guardrails standard is provider-side configuration, so
+// The OpenRouter guardrails standard is provider-side configuration, so
 // no runtime code enforces it — this test pins the documented standard
 // so it cannot silently drift or be weakened in a docs edit.
 const governance = readFileSync("docs/AI_GOVERNANCE.md", "utf8");
 const deploy = readFileSync("docs/DEPLOY.md", "utf8");
 const agents = readFileSync("AGENTS.md", "utf8");
 
-describe("OpenRouter deployments apply the guardrails standard (docs)", () => {
+describe("OpenRouter guardrails standard (docs)", () => {
   it("states every guardrail setting", () => {
-    expect(governance).toContain("## OpenRouter deployments apply the guardrails standard");
+    expect(governance).toContain("## OpenRouter guardrails standard");
     expect(governance).toMatch(/Zero Data Retention \(ZDR\) \| \*\*On\*\*/);
     expect(governance).toMatch(/Training \| \*\*Off\*\*/);
     expect(governance).toMatch(/Provisional providers \| \*\*Off\*\*/);
