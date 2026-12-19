@@ -5,7 +5,7 @@
 - OpenRouter guardrails standard added to `docs/AI_GOVERNANCE.md`:
   ZDR on, training off, provisional providers off, moderation
   prompt-injection block, sensitive-info block/redact, no budget cap
-  by default (free-by-default already prevents spend). Notes that
+  by default (explicit cap required when paid models are enabled). Notes that
   guardrails narrow the available model list on purpose and that
   provider fallback must stay inside them. `docs/DEPLOY.md` checklist
   and `AGENTS.md` point at it; doc test pins the standard.

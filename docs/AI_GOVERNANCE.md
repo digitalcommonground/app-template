@@ -56,39 +56,55 @@ grounding rule. Every such rule has a code enforcement point and a test
 
 ## OpenRouter guardrails standard
 
-Every deployment that routes through OpenRouter (house key or BYO)
-configures the account/key guardrails below before launch, and
+Every deployment that routes through OpenRouter on an operator
+(house) key configures the guardrails below before launch, and
 re-checks them whenever a key is rotated or a new deployment is
-created. These are provider-side settings (OpenRouter dashboard →
-guardrails / privacy), not code — so the deploy checklist in
-`docs/DEPLOY.md` names them, and the operator records the date they
-were verified. They complement, never replace, the code enforcement
+created. Guardrails are policies that must be **assigned** to the
+workspace/member/key actually in use — creating a policy is not
+applying it — and ZDR is enforced per model group, so verification
+means: policy assigned to the key in use, ZDR covering every model
+group the deployment can route to (state ZDR-only vs
+safety-retention explicitly). These are provider-side settings
+(OpenRouter dashboard → guardrails / privacy), not code — so the
+deploy checklist in `docs/DEPLOY.md` names them, and the operator
+records the date they were verified. BYO keys are the key owner's
+settings and cannot be configured or verified by the deployment;
+apps that accept BYO keys disclose that honestly instead of
+claiming this standard covers them. They complement, never replace, the code enforcement
 above: provider moderation is a second layer behind our own scope,
 injection, and PII controls.
 
 | Guardrail | Standard | Why |
 | --- | --- | --- |
-| Zero Data Retention (ZDR) | **On** — route only to ZDR endpoints | Prompts/completions are not retained by the upstream provider |
+| Zero Data Retention (ZDR) | **On** — route only to ZDR endpoints | Routes only to endpoints whose terms are zero-retention; traffic still transits OpenRouter, and metadata/safety-retention terms may apply |
 | Training | **Off** — providers may not train on our requests | Principle 2: no training on user data |
 | Provisional providers | **Off** — only established providers | Provisional upstreams have thinner data-handling track records |
 | Moderation: prompt injection | **Block** | Second layer behind untrusted-content labelling (principle 5) |
 | Moderation: sensitive info | **Block or redact** | Second layer behind pre-model PII redaction; never the only layer |
-| Budget cap | **No default cap** | Free-by-default policy already prevents spend; a cap is an operator choice per deployment, set explicitly if wanted — never silently inherited |
+| Budget cap | **No default cap** | No cap is inherited silently. Where free-only is enforced server-side (`AI_FREE_ONLY=true`) spend is already prevented; a deployment that enables paid models sets an explicit cap as part of that decision |
 
 Consequences to expect, not bugs to "fix" by loosening:
 
 - **The model list narrows.** ZDR + no-training + no-provisional
-  filters out many endpoints, including some free ones. A model
-  disappearing from the picker after guardrails are applied is the
-  standard working. Widening the list means a governance amendment
-  (below), not a dashboard toggle.
+  filters out many endpoints, including some free ones. With a
+  dynamic catalog that shows as models disappearing from the picker;
+  with this template's static catalog it shows as request-time
+  provider errors for filtered models. Either way it is the standard
+  working. Widening the list means amending this standard (a
+  docs-only amendment PR with independent review, since there is no
+  enforcing code to change), not a dashboard toggle.
 - **Some requests will be blocked upstream** by moderation that our
-  own checks passed. Surface that as a clear refusal (structured
-  error, audit entry), never a silent retry on a less-guarded route.
-- **Fallback stays inside the guardrails.** Provider-failure fallback
-  (e.g. on 400/429) may only move to another model/endpoint that
-  satisfies the same guardrails and pricing policy — never to a paid
-  or non-ZDR route to make an error go away.
+  own checks passed. Requirement for apps built on this template:
+  surface that as a clear refusal (structured error, audit entry),
+  never a silent retry on a less-guarded route. (The template today
+  surfaces upstream failures as a generic provider error; wiring the
+  structured refusal + audit entry is part of adopting this standard
+  in a real deployment.)
+- **Fallback stays inside the guardrails.** The template has no
+  provider fallback today; any app that adds one (e.g. on 400/429)
+  may only move to another model/endpoint that satisfies the same
+  guardrails and pricing policy — never to a paid or non-ZDR route
+  to make an error go away.
 
 ## Data handling
 

@@ -1,15 +1,16 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// The OpenRouter guardrails standard is provider-side configuration, so
+// The OpenRouter deployments apply the guardrails standard is provider-side configuration, so
 // no runtime code enforces it — this test pins the documented standard
 // so it cannot silently drift or be weakened in a docs edit.
 const governance = readFileSync("docs/AI_GOVERNANCE.md", "utf8");
 const deploy = readFileSync("docs/DEPLOY.md", "utf8");
+const agents = readFileSync("AGENTS.md", "utf8");
 
-describe("OpenRouter guardrails standard (docs)", () => {
+describe("OpenRouter deployments apply the guardrails standard (docs)", () => {
   it("states every guardrail setting", () => {
-    expect(governance).toContain("## OpenRouter guardrails standard");
+    expect(governance).toContain("## OpenRouter deployments apply the guardrails standard");
     expect(governance).toMatch(/Zero Data Retention \(ZDR\) \| \*\*On\*\*/);
     expect(governance).toMatch(/Training \| \*\*Off\*\*/);
     expect(governance).toMatch(/Provisional providers \| \*\*Off\*\*/);
@@ -25,6 +26,15 @@ describe("OpenRouter guardrails standard (docs)", () => {
 
   it("deploy checklist points at the standard", () => {
     expect(deploy).toContain("OpenRouter guardrails");
-    expect(deploy).toContain("ZDR on");
+    for (const item of ["ZDR on", "training off", "provisional providers off", "prompt-injection block", "sensitive-info block/redact", "no budget"])
+      expect(deploy).toContain(item);
+    expect(deploy).toContain("assigned to the key in use");
+  });
+
+  it("agents pointer and honest scope stay", () => {
+    expect(agents).toContain("OpenRouter deployments apply the guardrails standard");
+    expect(governance).toContain("complement, never replace");
+    expect(governance).toContain("never a silent retry");
+    expect(governance).toContain("assigned");
   });
 });
