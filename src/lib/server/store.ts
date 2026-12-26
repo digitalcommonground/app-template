@@ -28,7 +28,7 @@ export interface AgentVaultItem {
   createdAt: number; updatedAt: number;
 }
 export interface AuditEntry { id: string; at: number; actorId: string; action: string; detail: string }
-export interface Approval { id: string; tool: string; actorId: string; args: Record<string, unknown>; status: "pending" | "approved" | "denied"; createdAt: number }
+export interface Approval { id: string; tool: string; actorId: string; args: Record<string, unknown>; status: "pending" | "approved" | "denied" | "used"; createdAt: number }
 
 export interface Store {
   users: Map<string, User>; sessions: Map<string, Session>;

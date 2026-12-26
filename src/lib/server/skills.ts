@@ -10,7 +10,7 @@ export function listSkills(ownerId: string): Skill[] {
   return [...store.skills.values()].filter((s) => s.ownerId === ownerId);
 }
 export function createSkill(ownerId: string, name: string, markdown: string): Skill {
-  if (!name.trim() || !markdown.trim()) throw new HttpError(400, "Name and markdown are required", "bad_input");
+  if (typeof name !== "string" || typeof markdown !== "string" || !name.trim() || !markdown.trim()) throw new HttpError(400, "Name and markdown are required", "bad_input");
   const skill: Skill = {
     id: newId("skl_"), ownerId, name: name.trim(), markdown, version: 1,
     history: [{ version: 1, markdown, at: Date.now() }],
@@ -21,6 +21,8 @@ export function createSkill(ownerId: string, name: string, markdown: string): Sk
 export function updateSkill(ownerId: string, id: string, markdown: string): Skill {
   const s = store.skills.get(id);
   if (!s || s.ownerId !== ownerId) throw new HttpError(404, "Skill not found", "not_found");
+  if (typeof markdown !== "string" || !markdown.trim())
+    throw new HttpError(400, "Markdown cannot be empty", "bad_input");
   s.version += 1;
   s.markdown = markdown;
   s.history.push({ version: s.version, markdown, at: Date.now() });
@@ -37,6 +39,7 @@ export function composeSystemPrompt(base: string, skills: Skill[]): string {
   return [base, ...skills.map((s) => `\n## Skill: ${s.name} (v${s.version})\n${s.markdown}`)].join("\n");
 }
 export function skillsByIds(ownerId: string, ids: string[]): Skill[] {
+  if (!Array.isArray(ids)) throw new HttpError(400, "skillIds must be a list", "bad_input");
   return ids.map((id) => {
     const s = store.skills.get(id);
     if (!s || s.ownerId !== ownerId) throw new HttpError(404, `Skill ${id} not found`, "not_found");

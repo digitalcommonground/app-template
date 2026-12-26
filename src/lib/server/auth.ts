@@ -15,10 +15,12 @@ export function register(email: string, password: string, name = ""): { user: Us
   email = email.trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, "Invalid email", "bad_email");
   if (password.length < 10) throw new HttpError(400, "Password must be at least 10 characters", "weak_password");
-  if ([...store.users.values()].some((u) => u.email === email))
-    throw new HttpError(409, "An account with that email already exists", "exists");
+  // Closed registration is checked first so a closed instance does not
+  // reveal which emails already have accounts (409 vs 403).
   const isFirst = store.users.size === 0;
   if (!isFirst && !config.allowSignup) throw new HttpError(403, "Registration is closed", "signup_closed");
+  if ([...store.users.values()].some((u) => u.email === email))
+    throw new HttpError(409, "An account with that email already exists", "exists");
   const user: User = {
     id: newId("usr_"), email, name: name || email.split("@")[0]!,
     role: isFirst ? "admin" : "user",
@@ -29,10 +31,24 @@ export function register(email: string, password: string, name = ""): { user: Us
   return { user, sessionToken: createSession(user.id) };
 }
 
+/**
+ * Lazily-built hash of a random password, verified against when the
+ * email is unknown (or the account has no password) so every refusal
+ * costs one scrypt run: response time no longer reveals which emails
+ * have accounts.
+ */
+let dummyHash: string | undefined;
+function verifyAgainstDummy(password: string): false {
+  dummyHash ??= hashPassword(newToken());
+  verifyPassword(password, dummyHash);
+  return false;
+}
+
 export function login(email: string, password: string): { user: User; sessionToken: string } {
   const user = [...store.users.values()].find((u) => u.email === email.trim().toLowerCase());
-  // Same refusal for unknown email and wrong password.
-  if (!user?.passwordHash || !verifyPassword(password, user.passwordHash)) {
+  // Same refusal, and the same work, for unknown email and wrong password.
+  const ok = user?.passwordHash ? verifyPassword(password, user.passwordHash) : verifyAgainstDummy(password);
+  if (!user || !ok) {
     audit(user?.id ?? "anonymous", "auth.login_failed");
     throw new HttpError(401, "Email or password is incorrect", "bad_credentials");
   }

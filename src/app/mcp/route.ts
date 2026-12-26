@@ -4,6 +4,8 @@ import { authenticateAgent, handleMcp } from "@/lib/server/mcp";
 export async function POST(req: Request) {
   try {
     const { agent, ctx } = authenticateAgent(req);
-    return Response.json(handleMcp(ctx, agent, await readJson(req)));
+    const result = handleMcp(ctx, agent, await readJson(req));
+    // Notifications get 202 Accepted with no body (MCP Streamable HTTP).
+    return result === null ? new Response(null, { status: 202 }) : Response.json(result);
   } catch (e) { return jsonError(e); }
 }

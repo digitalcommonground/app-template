@@ -1,4 +1,4 @@
-import { headers } from "next/headers";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { SESSION_COOKIE, userForSession } from "@/lib/server/auth";
 import { ADMIN_DOCS } from "@/lib/server/adminDocs";
@@ -8,10 +8,9 @@ import { listAudit } from "@/lib/server/audit";
 // 404. Admin docs are imported only here (and the admin API), never by
 // client components, so they stay out of the non-admin client bundle.
 export default async function AdminPage() {
-  const cookie = (await headers()).get("cookie") ?? "";
-  const token = cookie.split(";").map((s) => s.trim())
-    .find((s) => s.startsWith(`${SESSION_COOKIE}=`))?.slice(SESSION_COOKIE.length + 1);
-  const user = userForSession(token ? decodeURIComponent(token) : undefined);
+  // Next's cookie store already decodes values, so a malformed cookie
+  // cannot throw here the way a hand-rolled decodeURIComponent could.
+  const user = userForSession((await cookies()).get(SESSION_COOKIE)?.value);
   if (!user || user.role !== "admin") notFound();
   return (
     <>

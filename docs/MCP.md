@@ -63,6 +63,17 @@ with that approval. Operators: read the exact proposed action before
 approving — approving is your signature. Agents: never route around a
 pending approval (no alternate tool, no retry spam); report and wait.
 
+An approval covers one exact action: it is bound to the agent that
+asked, the tool and the exact arguments, and one run uses it up.
+Retrying with other arguments, or reusing the id, creates a new
+pending approval.
+
+**Not yet wired (honest limit):** the template has the approval seam
+in `runTool()` but no HTTP route for an admin to approve or deny, and
+MCP `tools/call` does not accept an approval id. Over MCP an
+approval-gated tool therefore stays `pending_approval`. Add both
+(admin-only, audit-logged) before relying on this flow.
+
 ## 4. Per-agent vault + share-to-agent
 
 When an agent needs a secret, do **not** hand it a human password or

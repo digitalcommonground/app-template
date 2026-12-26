@@ -14,12 +14,18 @@ export interface ModelInfo {
   pricePerMTokens: number | null;
   tier: "router" | "specialist";
   baseUrl?: string; requiresKey?: keyof typeof config.keys;
+  /**
+   * Model name the provider expects, when it differs from our catalog
+   * id (the catalog id is namespaced by source, e.g. "docker/ai-smollm2",
+   * but Docker Model Runner serves that model as "ai/smollm2").
+   */
+  providerModel?: string;
 }
 export const isFree = (m: ModelInfo): boolean => m.pricePerMTokens === 0;
 
 export const CATALOG: ModelInfo[] = [
   { id: "mock/echo", name: "Mock (offline demo)", source: "mock", locality: "local", pricePerMTokens: 0, tier: "router" },
-  { id: "docker/ai-smollm2", name: "Docker Model Runner (local)", source: "docker-model-runner", locality: "local", pricePerMTokens: 0, tier: "router", baseUrl: config.dockerModelRunnerUrl },
+  { id: "docker/ai-smollm2", name: "Docker Model Runner (local)", source: "docker-model-runner", locality: "local", pricePerMTokens: 0, tier: "router", baseUrl: config.dockerModelRunnerUrl, providerModel: "ai/smollm2" },
   { id: "local/default", name: "Local OpenAI-compatible (Ollama etc.)", source: "local", locality: "local", pricePerMTokens: 0, tier: "specialist", baseUrl: config.localModelUrl },
   { id: "openrouter/free", name: "OpenRouter free router", source: "openrouter", locality: "cloud", pricePerMTokens: 0, tier: "router", baseUrl: "https://openrouter.ai/api/v1", requiresKey: "openrouter" },
   { id: "openrouter/paid-example", name: "OpenRouter paid example", source: "openrouter", locality: "cloud", pricePerMTokens: 3, tier: "specialist", baseUrl: "https://openrouter.ai/api/v1", requiresKey: "openrouter" },
@@ -88,7 +94,7 @@ export async function complete(
     const res = await fetch(`${model.baseUrl.replace(/\/$/, "")}/chat/completions`, {
       method: "POST",
       headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) },
-      body: JSON.stringify({ model: model.id, messages }),
+      body: JSON.stringify({ model: model.providerModel ?? model.id, messages }),
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) throw new HttpError(502, `Provider ${model.source} returned ${res.status}`, "provider_error");

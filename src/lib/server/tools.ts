@@ -68,6 +68,18 @@ export type ToolResult =
   | { status: "ok"; output: unknown }
   | { status: "pending_approval"; approvalId: string };
 
+/** Order-insensitive deep equality for JSON-shaped tool arguments. */
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === "object")
+    return Object.fromEntries(Object.keys(value as Record<string, unknown>).sort()
+      .map((k) => [k, canonical((value as Record<string, unknown>)[k])]));
+  return value;
+}
+function sameArgs(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+}
+
 /** Permission gate → approval seam → run → audit. Every attempt logged. */
 export function runTool(ctx: ToolContext, name: string, args: Record<string, unknown>, approvedApprovalId?: string): ToolResult {
   const tool = TOOLS.find((t) => t.name === name);
@@ -80,7 +92,13 @@ export function runTool(ctx: ToolContext, name: string, args: Record<string, unk
   }
   if (tool.requiresApproval && ctx.role !== "admin") {
     const approval = approvedApprovalId ? store.approvals.get(approvedApprovalId) : undefined;
-    if (!approval || approval.status !== "approved" || approval.tool !== name) {
+    // An approval is the human's signature on one exact action: it is
+    // bound to the requesting actor, the tool and the exact arguments,
+    // and it is consumed on use so it cannot be replayed.
+    if (approval && approval.status === "approved" && approval.tool === name &&
+        approval.actorId === ctx.actorId && sameArgs(approval.args, args)) {
+      approval.status = "used";
+    } else {
       const pending = { id: newId("apr_"), tool: name, actorId: ctx.actorId, args, status: "pending" as const, createdAt: Date.now() };
       store.approvals.set(pending.id, pending);
       audit(ctx.actorId, "tool.pending_approval", name);

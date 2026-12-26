@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { complete, type ModelInfo } from "@/lib/server/models";
+import { CATALOG, complete, type ModelInfo } from "@/lib/server/models";
 import { clampEnvNumber } from "@/lib/server/config";
 import { isAbortError, TimeoutError, withTimeout } from "@/lib/server/timeouts";
 
@@ -36,6 +36,17 @@ describe("bounded waits (models-hang lesson)", () => {
     };
     await expect(complete(model, [{ role: "user", content: "hi" }], 1_000))
       .rejects.toMatchObject({ status: 502, code: "provider_error" });
+  });
+
+  it("sends the provider's own model name when the catalog id differs", async () => {
+    let sent: { model?: string } = {};
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      sent = JSON.parse(String(init.body));
+      return Response.json({ choices: [{ message: { content: "ok" } }] });
+    });
+    const docker = CATALOG.find((m) => m.id === "docker/ai-smollm2")!;
+    await expect(complete(docker, [{ role: "user", content: "hi" }], 1_000)).resolves.toBe("ok");
+    expect(sent.model).toBe("ai/smollm2");
   });
 
   it("timeout config is validated and clamped (bad env cannot disable bounds)", () => {

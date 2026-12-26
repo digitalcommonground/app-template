@@ -26,8 +26,10 @@ export function chunkText(text: string, size = 800, overlap = 100): string[] {
 }
 
 export function addDocument(ownerId: string, title: string, text: string, tags: string[] = []): KbDocument {
-  if (!title.trim() || !text.trim()) throw new HttpError(400, "Title and text are required", "bad_input");
+  if (typeof title !== "string" || typeof text !== "string" || !title.trim() || !text.trim()) throw new HttpError(400, "Title and text are required", "bad_input");
   if (text.length > 200_000) throw new HttpError(413, "Document too large (200k chars max)", "too_large");
+  if (!Array.isArray(tags) || !tags.every((t) => typeof t === "string"))
+    throw new HttpError(400, "Tags must be a list of strings", "bad_input");
   const doc: KbDocument = { id: newId("doc_"), ownerId, title: title.trim(), tags, createdAt: Date.now() };
   store.kbDocuments.set(doc.id, doc);
   chunkText(text).forEach((chunk, i) => {
