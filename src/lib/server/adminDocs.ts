@@ -18,6 +18,6 @@ export const ADMIN_DOCS = [
   {
     slug: "incidents",
     title: "Incident notes",
-    body: "On suspected key leakage: revoke agent tokens, rotate SESSION_SECRET and provider keys, force re-login, then review the audit log for the exposure window.",
+    body: "On suspected key leakage: revoke agent tokens, rotate provider keys, force re-login by deleting all session rows (sessions are random tokens stored only as hashes, so there is no signing secret to rotate), then review the audit log for the exposure window.",
   },
 ] as const;

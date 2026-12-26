@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Review fixes (hardening, no new features):
+  - Citation validation now recognises chunk IDs (`doc_x:n`), so
+    invented citations in that shape are dropped; retrieved text can
+    no longer close its own untrusted label.
+  - Tool approvals are bound to the requesting actor and exact
+    arguments and are single-use (new approval status `used`).
+  - Login runs the same scrypt work for unknown emails; closed
+    registration answers 403 before revealing existing emails;
+    passkey registration refuses an already-stored credential ID.
+  - Malformed JSON bodies, cookies and field types return 400 instead
+    of 500; prompt/skill edits cannot blank required fields.
+  - MCP notifications get 202 with no body.
+  - Docker Model Runner preset sends the provider's model name
+    (`ai/smollm2`) via the new optional `providerModel` field.
+  - Docs: `SESSION_SECRET` is marked reserved (no code reads it), and
+    the incident runbook no longer tells operators to rotate it.
+
 - OpenRouter guardrails standard added to `docs/AI_GOVERNANCE.md`:
   ZDR on, training off, provisional providers off, moderation
   prompt-injection block, sensitive-info block/redact, no budget cap

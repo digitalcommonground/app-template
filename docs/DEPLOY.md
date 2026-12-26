@@ -53,7 +53,8 @@ with Postgres behind the same interface:
 2. Set environment variables (Production, and Preview if wanted) — see
    `.env.example` for the full list. At minimum:
    - `DATABASE_URL` (once on Postgres)
-   - `SESSION_SECRET` — long random string
+   - `SESSION_SECRET` — long random string (reserved: the template's
+     sessions are random tokens stored as hashes and do not read it yet)
    - `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGINS` — see passkeys below
    - Provider keys you actually use (`OPENROUTER_API_KEY`, …). Unset keys
      simply disable that source; the app still runs.
@@ -118,7 +119,7 @@ scanning and the test gate, and comment why.
 
 - [ ] Postgres store + migrations replace the in-memory store
 - [ ] Retention policy set and documented; audit-log retention ≥ 30 days
-- [ ] `SESSION_SECRET` set; provider keys scoped; spend cap set if paid models are enabled (no default cap — see OpenRouter guardrails standard)
+- [ ] Provider keys scoped; spend cap set if paid models are enabled (no default cap — see OpenRouter guardrails standard)
 - [ ] Governance switches reviewed (`docs/AI_GOVERNANCE.md`)
 - [ ] Canonical domain chosen; passkeys tested there end to end
 - [ ] First admin created, registration policy decided (`ALLOW_SIGNUP`)
