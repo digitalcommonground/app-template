@@ -24,6 +24,12 @@ export function createAgent(
   admin: User, name: string, namespace: string, scopes: string[],
   opts: { ttlDays?: number } = {},
 ): { agent: User; token: string; tokenRecord: AgentToken } {
+  if (typeof name !== "string" || !name.trim())
+    throw new HttpError(400, "Agent name is required", "bad_input");
+  if (typeof namespace !== "string" || !namespace.trim())
+    throw new HttpError(400, "Agent namespace is required", "bad_input");
+  if (!Array.isArray(scopes) || !scopes.every((s) => typeof s === "string" && s.trim()))
+    throw new HttpError(400, "Agent scopes must be a list of strings", "bad_input");
   const ttlDays = opts.ttlDays ?? DEFAULT_AGENT_TOKEN_TTL_DAYS;
   if (!Number.isFinite(ttlDays) || ttlDays < 1 || ttlDays > MAX_AGENT_TOKEN_TTL_DAYS)
     throw new HttpError(400, `ttlDays must be 1..${MAX_AGENT_TOKEN_TTL_DAYS}`, "bad_ttl");
@@ -68,8 +74,15 @@ const rpcResult = (id: unknown, result: unknown) => ({ jsonrpc: "2.0", id: id ??
 const rpcError = (id: unknown, code: number, message: string) =>
   ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
 
-/** Pure handler (testable without HTTP): initialize, tools/list, tools/call, ping. */
+/**
+ * Pure handler (testable without HTTP): initialize, tools/list, tools/call, ping.
+ * JSON-RPC notifications (no `id`, e.g. `notifications/initialized`,
+ * which MCP clients send right after `initialize`) get no response:
+ * this returns null and the route answers 202 with an empty body.
+ */
 export function handleMcp(ctx: ToolContext, agent: User, body: JsonRpc): unknown {
+  if (body.id === undefined && typeof body.method === "string" && body.method.startsWith("notifications/"))
+    return null;
   const id = body.id ?? null;
   switch (body.method) {
     case "initialize":
