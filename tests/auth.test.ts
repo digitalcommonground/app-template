@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { login, register, requireAdmin, requireUser, sessionCookie, userForSession } from "@/lib/server/auth";
 import { relyingParty, takeChallenge } from "@/lib/server/passkeys";
+import { config } from "@/lib/server/config";
 import { resetStore } from "@/lib/server/store";
 import { GET as adminDocs } from "@/app/api/admin/docs/route";
 
@@ -23,6 +24,17 @@ describe("auth guards", () => {
     expect(login("a@example.com", "long-password-1").user.email).toBe("a@example.com");
     expect(() => login("a@example.com", "wrong-password")).toThrow(/incorrect/);
     expect(() => login("ghost@example.com", "long-password-1")).toThrow(/incorrect/);
+  });
+  it("closed registration answers 403 before revealing whether an email exists", () => {
+    register("a@example.com", "long-password-1");
+    const previous = config.allowSignup;
+    config.allowSignup = false;
+    try {
+      expect(() => register("a@example.com", "long-password-1")).toThrow(/closed/);
+      expect(() => register("new@example.com", "long-password-1")).toThrow(/closed/);
+    } finally {
+      config.allowSignup = previous;
+    }
   });
   it("sessions are hashed at rest and resolve to the user", () => {
     const { user, sessionToken } = register("a@example.com", "long-password-1");

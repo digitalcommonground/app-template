@@ -66,6 +66,10 @@ export async function finishRegistration(user: User, req: Request, challengeId: 
   if (!verification.verified || !verification.registrationInfo)
     throw new HttpError(400, "Passkey registration could not be verified", "passkey_invalid");
   const cred = verification.registrationInfo.credential;
+  // Credential IDs are global keys: never let a registration overwrite
+  // a passkey that is already stored (another user's, or this user's).
+  if (store.passkeys.has(cred.id))
+    throw new HttpError(409, "That passkey is already registered", "passkey_exists");
   const passkey = {
     id: cred.id, userId: user.id,
     publicKey: Buffer.from(cred.publicKey).toString("base64url"),
